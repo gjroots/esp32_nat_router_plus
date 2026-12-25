@@ -32,6 +32,7 @@ extern "C"
     bool str_to_bool(const char *key);
     int bool_to_int(bool value);
     bool word_check(const char *str, const char *word);
+    char *url_decode(const char *src);
     char *html_escape(const char *src);
 
 #ifdef __cplusplus

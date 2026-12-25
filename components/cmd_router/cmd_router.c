@@ -7,14 +7,11 @@
 
 #include <stdio.h>
 #include <string.h>
+#include <strings.h>
 #include <ctype.h>
 #include "esp_log.h"
 #include "esp_console.h"
 #include "esp_system.h"
-#include "esp_sleep.h"
-#include "spi_flash_mmap.h"
-#include "driver/rtc_io.h"
-#include "driver/uart.h"
 #include "argtable3/argtable3.h"
 #include "freertos/FreeRTOS.h"
 #include "freertos/task.h"
@@ -40,9 +37,56 @@ static const char *TAG = "cmd_router";
 static void register_set_sta(void);
 static void register_set_sta_static(void);
 static void register_set_ap(void);
+static void register_set_ap_hidden(void);
 static void register_set_ap_ip(void);
+static void register_set_hostname(void);
+static void register_set_watchdog(void);
+static void register_set_mac_cmds(void);
+static void register_set_ap_dns(void);
+static void register_kick(void);
 static void register_show(void);
 static void register_portmap(void);
+
+static esp_err_t save_nvs_kv_pairs(const char *const keys[], const char *const vals[], size_t count)
+{
+    nvs_handle_t nvs;
+    esp_err_t err = nvs_open(PARAM_NAMESPACE, NVS_READWRITE, &nvs);
+    if (err != ESP_OK) {
+        return err;
+    }
+    for (size_t i = 0; i < count && err == ESP_OK; i++) {
+        err = nvs_set_str(nvs, keys[i], vals[i]);
+    }
+    if (err == ESP_OK) {
+        err = nvs_commit(nvs);
+    }
+    nvs_close(nvs);
+    return err;
+}
+
+static esp_err_t save_nvs_str_val(const char *key, const char *val)
+{
+    return save_nvs_kv_pairs(&key, &val, 1);
+}
+
+esp_err_t kick_client_by_mac(const char *mac_str)
+{
+    unsigned int b[6];
+    if (mac_str == NULL || sscanf(mac_str, "%02x:%02x:%02x:%02x:%02x:%02x",
+                                  &b[0], &b[1], &b[2], &b[3], &b[4], &b[5]) != 6) {
+        return ESP_ERR_INVALID_ARG;
+    }
+    uint8_t mac[6];
+    for (int i = 0; i < 6; i++) {
+        mac[i] = (uint8_t)b[i];
+    }
+    uint16_t aid = 0;
+    esp_err_t err = esp_wifi_ap_get_sta_aid(mac, &aid);
+    if (err != ESP_OK) {
+        return err;
+    }
+    return esp_wifi_deauth_sta(aid);
+}
 
 void preprocess_string(char* str)
 {
@@ -66,9 +110,6 @@ void preprocess_string(char* str)
             else
                 a += toupper((unsigned char)*p) - 'A' + 10;
             *q++ = a;
-        }
-        else if (*(p) == '+') {
-            *q++ = ' ';
         } else {
             *q++ = *p;
         }
@@ -81,20 +122,23 @@ esp_err_t get_config_param_str(char* name, char** param)
     nvs_handle_t nvs;
 
     esp_err_t err = nvs_open(PARAM_NAMESPACE, NVS_READONLY, &nvs);
-    if (err == ESP_OK) {
-        size_t len;
-        if ( (err = nvs_get_str(nvs, name, NULL, &len)) == ESP_OK) {
-            *param = (char *)malloc(len);
-            err = nvs_get_str(nvs, name, *param, &len);
-            ESP_LOGI(TAG, "%s %s", name, *param);
-        } else {
-            return err;
-        }
-        nvs_close(nvs);
-    } else {
+    if (err != ESP_OK) {
         return err;
     }
-    return ESP_OK;
+    size_t len;
+    if ((err = nvs_get_str(nvs, name, NULL, &len)) == ESP_OK) {
+        *param = (char *)malloc(len);
+        if (*param == NULL) {
+            nvs_close(nvs);
+            return ESP_ERR_NO_MEM;
+        }
+        err = nvs_get_str(nvs, name, *param, &len);
+        if (err == ESP_OK) {
+            ESP_LOGI(TAG, "%s %s", name, *param);
+        }
+    }
+    nvs_close(nvs);
+    return err;
 }
 
 esp_err_t get_config_param_int(char* name, int* param)
@@ -102,17 +146,14 @@ esp_err_t get_config_param_int(char* name, int* param)
     nvs_handle_t nvs;
 
     esp_err_t err = nvs_open(PARAM_NAMESPACE, NVS_READONLY, &nvs);
-    if (err == ESP_OK) {
-        if ( (err = nvs_get_i32(nvs, name, (int32_t*)(param))) == ESP_OK) {
-            ESP_LOGI(TAG, "%s %d", name, *param);
-        } else {
-            return err;
-        }
-        nvs_close(nvs);
-    } else {
+    if (err != ESP_OK) {
         return err;
     }
-    return ESP_OK;
+    if ((err = nvs_get_i32(nvs, name, (int32_t*)(param))) == ESP_OK) {
+        ESP_LOGI(TAG, "%s %d", name, *param);
+    }
+    nvs_close(nvs);
+    return err;
 }
 
 esp_err_t get_config_param_blob(char* name, uint8_t* blob,  size_t blob_len)
@@ -120,22 +161,52 @@ esp_err_t get_config_param_blob(char* name, uint8_t* blob,  size_t blob_len)
     nvs_handle_t nvs;
 
     esp_err_t err = nvs_open(PARAM_NAMESPACE, NVS_READONLY, &nvs);
-    if (err == ESP_OK) {
-        size_t len;
-        if ( (err = nvs_get_blob(nvs, name, NULL, &len)) == ESP_OK) {
-            if (len != blob_len) {
-                return ESP_ERR_NVS_INVALID_LENGTH;
-            }
-            err = nvs_get_blob(nvs, name, blob, &len);
-            ESP_LOGI(TAG, "%s: %d", name, len);
-        } else {
-            return err;
-        }
-        nvs_close(nvs);
-    } else {
+    if (err != ESP_OK) {
         return err;
     }
-    return ESP_OK;
+    size_t len;
+    if ((err = nvs_get_blob(nvs, name, NULL, &len)) == ESP_OK) {
+        if (len != blob_len) {
+            nvs_close(nvs);
+            return ESP_ERR_NVS_INVALID_LENGTH;
+        }
+        err = nvs_get_blob(nvs, name, blob, &len);
+        if (err == ESP_OK) {
+            ESP_LOGI(TAG, "%s: %d", name, len);
+        }
+    }
+    nvs_close(nvs);
+    return err;
+}
+
+static int reset_config(int argc, char **argv)
+{
+    nvs_handle_t nvs;
+    esp_err_t err = nvs_open(PARAM_NAMESPACE, NVS_READWRITE, &nvs);
+    if (err != ESP_OK) {
+        return err;
+    }
+    err = nvs_erase_all(nvs);
+    if (err == ESP_OK) {
+        err = nvs_commit(nvs);
+    }
+    nvs_close(nvs);
+    if (err == ESP_OK) {
+        printf("Router configuration erased. Restarting...\n");
+        esp_restart();
+    }
+    return err;
+}
+
+static void register_reset_config(void)
+{
+    const esp_console_cmd_t cmd = {
+        .command = "reset",
+        .help = "Erase saved router settings and restart",
+        .hint = NULL,
+        .func = &reset_config,
+    };
+    ESP_ERROR_CHECK(esp_console_cmd_register(&cmd));
 }
 
 void register_router(void)
@@ -143,9 +214,16 @@ void register_router(void)
     register_set_sta();
     register_set_sta_static();
     register_set_ap();
+    register_set_ap_hidden();
     register_set_ap_ip();
+    register_set_hostname();
+    register_set_watchdog();
+    register_set_mac_cmds();
+    register_set_ap_dns();
+    register_kick();
     register_portmap();
     register_show();
+    register_reset_config();
 }
 
 /** Arguments used by 'set_sta' function */
@@ -160,11 +238,7 @@ static struct {
 /* 'set_sta' command */
 int set_sta(int argc, char **argv)
 {
-    esp_err_t err;
-    nvs_handle_t nvs;
-
-    int nerrors = arg_parse(argc, argv, (void **) &set_sta_arg);
-    if (nerrors != 0) {
+    if (arg_parse(argc, argv, (void **) &set_sta_arg) != 0) {
         arg_print_errors(stderr, set_sta_arg.end, argv[0]);
         return 1;
     }
@@ -172,40 +246,17 @@ int set_sta(int argc, char **argv)
     preprocess_string((char*)set_sta_arg.ssid->sval[0]);
     preprocess_string((char*)set_sta_arg.password->sval[0]);
 
-    err = nvs_open(PARAM_NAMESPACE, NVS_READWRITE, &nvs);
-    if (err != ESP_OK) {
-        return err;
-    }
-
-    err = nvs_set_str(nvs, "ssid", set_sta_arg.ssid->sval[0]);
+    const char *keys[] = {"ssid", "passwd", "ent_username", "ent_identity"};
+    const char *vals[] = {
+        set_sta_arg.ssid->sval[0],
+        set_sta_arg.password->sval[0],
+        set_sta_arg.ent_username->count > 0 ? set_sta_arg.ent_username->sval[0] : "",
+        set_sta_arg.ent_identity->count > 0 ? set_sta_arg.ent_identity->sval[0] : "",
+    };
+    esp_err_t err = save_nvs_kv_pairs(keys, vals, 4);
     if (err == ESP_OK) {
-        err = nvs_set_str(nvs, "passwd", set_sta_arg.password->sval[0]);
-        if (err == ESP_OK) {
-            if (set_sta_arg.ent_username->count > 0) {
-                err = nvs_set_str(nvs, "ent_username", set_sta_arg.ent_username->sval[0]);
-            }
-            else {
-                err = nvs_set_str(nvs, "ent_username", "");
-            }
-
-            if (err == ESP_OK) {
-                if (set_sta_arg.ent_identity->count > 0) {
-                    err = nvs_set_str(nvs, "ent_identity", set_sta_arg.ent_identity->sval[0]);
-                }
-                else {
-                    err = nvs_set_str(nvs, "ent_identity", "");
-                }
-
-        if (err == ESP_OK) {
-            err = nvs_commit(nvs);
-            if (err == ESP_OK) {
-                ESP_LOGI(TAG, "STA settings %s/%s stored.", set_sta_arg.ssid->sval[0], set_sta_arg.password->sval[0]);
-            }
-        }
+        ESP_LOGI(TAG, "STA settings %s stored.", vals[0]);
     }
-        }
-    }
-    nvs_close(nvs);
     return err;
 }
 
@@ -214,7 +265,7 @@ static void register_set_sta(void)
     set_sta_arg.ssid = arg_str1(NULL, NULL, "<ssid>", "SSID");
     set_sta_arg.password = arg_str1(NULL, NULL, "<passwd>", "Password");
     set_sta_arg.ent_username = arg_str0("-u", "--username", "<ent_username>", "Enterprise username");
-    set_sta_arg.ent_identity = arg_str0("-a", "--anan", "<ent_identity>", "Enterprise identity");
+    set_sta_arg.ent_identity = arg_str0("-a", "--identity", "<ent_identity>", "Enterprise identity");
     set_sta_arg.end = arg_end(2);
 
     const esp_console_cmd_t cmd = {
@@ -239,11 +290,7 @@ static struct {
 /* 'set_sta_static' command */
 int set_sta_static(int argc, char **argv)
 {
-    esp_err_t err;
-    nvs_handle_t nvs;
-
-    int nerrors = arg_parse(argc, argv, (void **) &set_sta_static_arg);
-    if (nerrors != 0) {
+    if (arg_parse(argc, argv, (void **) &set_sta_static_arg) != 0) {
         arg_print_errors(stderr, set_sta_static_arg.end, argv[0]);
         return 1;
     }
@@ -252,25 +299,22 @@ int set_sta_static(int argc, char **argv)
     preprocess_string((char*)set_sta_static_arg.subnet_mask->sval[0]);
     preprocess_string((char*)set_sta_static_arg.gateway_addr->sval[0]);
 
-    err = nvs_open(PARAM_NAMESPACE, NVS_READWRITE, &nvs);
-    if (err != ESP_OK) {
-        return err;
-    }
-
-    err = nvs_set_str(nvs, "static_ip", set_sta_static_arg.static_ip->sval[0]);
-    if (err == ESP_OK) {
-        err = nvs_set_str(nvs, "subnet_mask", set_sta_static_arg.subnet_mask->sval[0]);
-        if (err == ESP_OK) {
-            err = nvs_set_str(nvs, "gateway_addr", set_sta_static_arg.gateway_addr->sval[0]);
-            if (err == ESP_OK) {
-              err = nvs_commit(nvs);
-                if (err == ESP_OK) {
-                    ESP_LOGI(TAG, "STA Static IP settings %s/%s/%s stored.", set_sta_static_arg.static_ip->sval[0], set_sta_static_arg.subnet_mask->sval[0], set_sta_static_arg.gateway_addr->sval[0]);
-                }
-            }
+    const char *keys[] = {"static_ip", "subnet_mask", "gateway_addr"};
+    const char *vals[] = {
+        set_sta_static_arg.static_ip->sval[0],
+        set_sta_static_arg.subnet_mask->sval[0],
+        set_sta_static_arg.gateway_addr->sval[0],
+    };
+    for (int i = 0; i < 3; i++) {
+        if (strlen(vals[i]) > 0 && ipaddr_addr(vals[i]) == IPADDR_NONE) {
+            printf("Invalid IP: %s\n", vals[i]);
+            return 1;
         }
     }
-    nvs_close(nvs);
+    esp_err_t err = save_nvs_kv_pairs(keys, vals, 3);
+    if (err == ESP_OK) {
+        ESP_LOGI(TAG, "STA Static IP settings %s/%s/%s stored.", vals[0], vals[1], vals[2]);
+    }
     return err;
 }
 
@@ -301,11 +345,7 @@ static struct {
 /* 'set_ap' command */
 int set_ap(int argc, char **argv)
 {
-    esp_err_t err;
-    nvs_handle_t nvs;
-
-    int nerrors = arg_parse(argc, argv, (void **) &set_ap_args);
-    if (nerrors != 0) {
+    if (arg_parse(argc, argv, (void **) &set_ap_args) != 0) {
         arg_print_errors(stderr, set_ap_args.end, argv[0]);
         return 1;
     }
@@ -317,22 +357,12 @@ int set_ap(int argc, char **argv)
         printf("AP will be open (no passwd needed).\n");
     }
 
-    err = nvs_open(PARAM_NAMESPACE, NVS_READWRITE, &nvs);
-    if (err != ESP_OK) {
-        return err;
-    }
-
-    err = nvs_set_str(nvs, "ap_ssid", set_ap_args.ssid->sval[0]);
+    const char *keys[] = {"ap_ssid", "ap_passwd"};
+    const char *vals[] = {set_ap_args.ssid->sval[0], set_ap_args.password->sval[0]};
+    esp_err_t err = save_nvs_kv_pairs(keys, vals, 2);
     if (err == ESP_OK) {
-        err = nvs_set_str(nvs, "ap_passwd", set_ap_args.password->sval[0]);
-        if (err == ESP_OK) {
-            err = nvs_commit(nvs);
-            if (err == ESP_OK) {
-                ESP_LOGI(TAG, "AP settings %s/%s stored.", set_ap_args.ssid->sval[0], set_ap_args.password->sval[0]);
-            }
-        }
+        ESP_LOGI(TAG, "AP settings %s stored.", vals[0]);
     }
-    nvs_close(nvs);
     return err;
 }
 
@@ -352,7 +382,47 @@ static void register_set_ap(void)
     ESP_ERROR_CHECK( esp_console_cmd_register(&cmd) );
 }
 
-/** Arguments used by 'set_ap_ip' function */
+static struct {
+    struct arg_int *hidden;
+    struct arg_end *end;
+} set_ap_hidden_arg;
+
+static int set_ap_hidden_cmd(int argc, char **argv)
+{
+    if (arg_parse(argc, argv, (void **) &set_ap_hidden_arg) != 0) {
+        arg_print_errors(stderr, set_ap_hidden_arg.end, argv[0]);
+        return 1;
+    }
+    int hidden = set_ap_hidden_arg.hidden->ival[0] ? 1 : 0;
+    nvs_handle_t nvs;
+    esp_err_t err = nvs_open(PARAM_NAMESPACE, NVS_READWRITE, &nvs);
+    if (err != ESP_OK) {
+        return err;
+    }
+    err = nvs_set_i32(nvs, "ap_hidden", hidden);
+    if (err == ESP_OK) {
+        err = nvs_commit(nvs);
+    }
+    nvs_close(nvs);
+    if (err == ESP_OK) {
+        ESP_LOGI(TAG, "AP hidden SSID %s (restart to apply).", hidden ? "enabled" : "disabled");
+    }
+    return err;
+}
+
+static void register_set_ap_hidden(void)
+{
+    set_ap_hidden_arg.hidden = arg_int1(NULL, NULL, "<0|1>", "Hide AP SSID (1=hidden, 0=visible)");
+    set_ap_hidden_arg.end = arg_end(1);
+    const esp_console_cmd_t cmd = {
+        .command = "set_ap_hidden",
+        .help = "Hide or unhide SoftAP SSID broadcast",
+        .hint = NULL,
+        .func = &set_ap_hidden_cmd,
+        .argtable = &set_ap_hidden_arg
+    };
+    ESP_ERROR_CHECK(esp_console_cmd_register(&cmd));
+}
 static struct {
     struct arg_str *ap_ip_str;
     struct arg_end *end;
@@ -362,27 +432,21 @@ static struct {
 /* 'set_ap_ip' command */
 int set_ap_ip(int argc, char **argv)
 {
-    esp_err_t err;
-    nvs_handle_t nvs;
-
-    int nerrors = arg_parse(argc, argv, (void **) &set_ap_ip_arg);
-    if (nerrors != 0) {
+    if (arg_parse(argc, argv, (void **) &set_ap_ip_arg) != 0) {
         arg_print_errors(stderr, set_ap_ip_arg.end, argv[0]);
         return 1;
     }
 
     preprocess_string((char*)set_ap_ip_arg.ap_ip_str->sval[0]);
-
-    err = nvs_open(PARAM_NAMESPACE, NVS_READWRITE, &nvs);
-    if (err != ESP_OK) {
-        return err;
+    const char *ip = set_ap_ip_arg.ap_ip_str->sval[0];
+    if (ipaddr_addr(ip) == IPADDR_NONE) {
+        printf("Invalid AP IP: %s\n", ip);
+        return 1;
     }
-
-    err = nvs_set_str(nvs, "ap_ip", set_ap_ip_arg.ap_ip_str->sval[0]);
+    esp_err_t err = save_nvs_str_val("ap_ip", ip);
     if (err == ESP_OK) {
-        ESP_LOGI(TAG, "AP IP address %s stored.", set_ap_ip_arg.ap_ip_str->sval[0]);
+        ESP_LOGI(TAG, "AP IP address %s stored.", ip);
     }
-    nvs_close(nvs);
     return err;
 }
 
@@ -399,6 +463,189 @@ static void register_set_ap_ip(void)
         .argtable = &set_ap_ip_arg
     };
     ESP_ERROR_CHECK( esp_console_cmd_register(&cmd) );
+}
+
+static struct {
+    struct arg_str *hostname_str;
+    struct arg_end *end;
+} set_hostname_arg;
+
+static int set_hostname_cmd(int argc, char **argv)
+{
+    if (arg_parse(argc, argv, (void **) &set_hostname_arg) != 0) {
+        arg_print_errors(stderr, set_hostname_arg.end, argv[0]);
+        return 1;
+    }
+    const char *name = set_hostname_arg.hostname_str->sval[0];
+    if (strlen(name) > 32) {
+        printf("Hostname must be <= 32 chars\n");
+        return 1;
+    }
+    esp_err_t err = save_nvs_str_val("hostname", name);
+    if (err == ESP_OK) {
+        ESP_LOGI(TAG, "Hostname '%s' stored (restart to apply).", name);
+    }
+    return err;
+}
+
+static void register_set_hostname(void)
+{
+    set_hostname_arg.hostname_str = arg_str1(NULL, NULL, "<name>", "Hostname (\"\" to clear)");
+    set_hostname_arg.end = arg_end(1);
+    const esp_console_cmd_t cmd = {
+        .command = "set_hostname",
+        .help = "Set device hostname",
+        .hint = NULL,
+        .func = &set_hostname_cmd,
+        .argtable = &set_hostname_arg
+    };
+    ESP_ERROR_CHECK(esp_console_cmd_register(&cmd));
+}
+
+static struct {
+    struct arg_int *seconds;
+    struct arg_end *end;
+} set_watchdog_arg;
+
+static int set_watchdog_cmd(int argc, char **argv)
+{
+    if (arg_parse(argc, argv, (void **) &set_watchdog_arg) != 0) {
+        arg_print_errors(stderr, set_watchdog_arg.end, argv[0]);
+        return 1;
+    }
+    int sec = set_watchdog_arg.seconds->ival[0];
+    if (sec < 0) {
+        printf("Timeout must be >= 0 seconds\n");
+        return 1;
+    }
+    nvs_handle_t nvs;
+    esp_err_t err = nvs_open(PARAM_NAMESPACE, NVS_READWRITE, &nvs);
+    if (err != ESP_OK) {
+        return err;
+    }
+    err = nvs_set_i32(nvs, "watchdog_sec", sec);
+    if (err == ESP_OK) {
+        err = nvs_commit(nvs);
+    }
+    nvs_close(nvs);
+    if (err == ESP_OK) {
+        ESP_LOGI(TAG, "Reconnect watchdog set to %d s (0 = disabled).", sec);
+    }
+    return err;
+}
+
+static void register_set_watchdog(void)
+{
+    set_watchdog_arg.seconds = arg_int1(NULL, NULL, "<seconds>", "Reboot timeout if uplink is down (0=off)");
+    set_watchdog_arg.end = arg_end(1);
+    const esp_console_cmd_t cmd = {
+        .command = "set_watchdog",
+        .help = "Set STA reconnect watchdog timeout in seconds",
+        .hint = NULL,
+        .func = &set_watchdog_cmd,
+        .argtable = &set_watchdog_arg
+    };
+    ESP_ERROR_CHECK(esp_console_cmd_register(&cmd));
+}
+
+static struct {
+    struct arg_str *mac;
+    struct arg_end *end;
+} set_mac_arg;
+
+static int set_mac_common(int argc, char **argv, const char *nvs_key, const char *label)
+{
+    if (arg_parse(argc, argv, (void **) &set_mac_arg) != 0) {
+        arg_print_errors(stderr, set_mac_arg.end, argv[0]);
+        return 1;
+    }
+    const char *mac = set_mac_arg.mac->sval[0];
+    unsigned int b[6];
+    if (strlen(mac) > 0 && sscanf(mac, "%02x:%02x:%02x:%02x:%02x:%02x",
+                                  &b[0], &b[1], &b[2], &b[3], &b[4], &b[5]) != 6) {
+        printf("Invalid MAC format (expected xx:xx:xx:xx:xx:xx or \"\" to clear)\n");
+        return 1;
+    }
+    esp_err_t err = save_nvs_str_val(nvs_key, mac);
+    if (err == ESP_OK) {
+        ESP_LOGI(TAG, "%s MAC '%s' stored (restart to apply).", label, mac);
+    }
+    return err;
+}
+
+static int set_sta_mac_cmd(int argc, char **argv) { return set_mac_common(argc, argv, "sta_mac", "STA"); }
+static int set_ap_mac_cmd(int argc, char **argv)  { return set_mac_common(argc, argv, "ap_mac", "AP"); }
+
+static void register_set_mac_cmds(void)
+{
+    set_mac_arg.mac = arg_str1(NULL, NULL, "<mac>", "MAC xx:xx:xx:xx:xx:xx (\"\" to clear)");
+    set_mac_arg.end = arg_end(1);
+    const esp_console_cmd_t sta_cmd = {
+        .command = "set_sta_mac",
+        .help = "Set custom STA MAC address",
+        .hint = NULL,
+        .func = &set_sta_mac_cmd,
+        .argtable = &set_mac_arg
+    };
+    const esp_console_cmd_t ap_cmd = {
+        .command = "set_ap_mac",
+        .help = "Set custom AP MAC address",
+        .hint = NULL,
+        .func = &set_ap_mac_cmd,
+        .argtable = &set_mac_arg
+    };
+    ESP_ERROR_CHECK(esp_console_cmd_register(&sta_cmd));
+    ESP_ERROR_CHECK(esp_console_cmd_register(&ap_cmd));
+}
+
+static struct {
+    struct arg_str *dns_ip;
+    struct arg_end *end;
+} set_ap_dns_arg;
+
+static int set_ap_dns_cmd(int argc, char **argv)
+{
+    if (arg_parse(argc, argv, (void **) &set_ap_dns_arg) != 0) {
+        arg_print_errors(stderr, set_ap_dns_arg.end, argv[0]);
+        return 1;
+    }
+    const char *ip = set_ap_dns_arg.dns_ip->sval[0];
+    bool enable = strlen(ip) > 0;
+    if (enable && ipaddr_addr(ip) == IPADDR_NONE) {
+        printf("Invalid DNS IP address\n");
+        return 1;
+    }
+    nvs_handle_t nvs;
+    esp_err_t err = nvs_open(PARAM_NAMESPACE, NVS_READWRITE, &nvs);
+    if (err != ESP_OK) {
+        return err;
+    }
+    err = nvs_set_i32(nvs, "custom_dns", enable ? 1 : 0);
+    if (err == ESP_OK && enable) {
+        err = nvs_set_str(nvs, "custom_dns_ip", ip);
+    }
+    if (err == ESP_OK) {
+        err = nvs_commit(nvs);
+    }
+    nvs_close(nvs);
+    if (err == ESP_OK) {
+        ESP_LOGI(TAG, "Custom AP DNS %s (restart to apply).", enable ? ip : "disabled");
+    }
+    return err;
+}
+
+static void register_set_ap_dns(void)
+{
+    set_ap_dns_arg.dns_ip = arg_str1(NULL, NULL, "<ip>", "DNS IP (\"\" to disable)");
+    set_ap_dns_arg.end = arg_end(1);
+    const esp_console_cmd_t cmd = {
+        .command = "set_ap_dns",
+        .help = "Set custom DNS server for AP clients",
+        .hint = NULL,
+        .func = &set_ap_dns_cmd,
+        .argtable = &set_ap_dns_arg
+    };
+    ESP_ERROR_CHECK(esp_console_cmd_register(&cmd));
 }
 
 /** Arguments used by 'portmap' function */
@@ -431,25 +678,27 @@ int portmap(int argc, char **argv)
     }
 
     uint8_t tcp_udp;
-    if (strcmp((char *)portmap_args.TCP_UDP->sval[0], "TCP")== 0) {
+    if (strcasecmp((char *)portmap_args.TCP_UDP->sval[0], "TCP") == 0) {
         tcp_udp = PROTO_TCP;
-    } else if (strcmp((char *)portmap_args.TCP_UDP->sval[0], "UDP")== 0) {
+    } else if (strcasecmp((char *)portmap_args.TCP_UDP->sval[0], "UDP") == 0) {
         tcp_udp = PROTO_UDP;
     } else {
         printf("Must be 'TCP' or 'UDP'\n");
         return 1;
     }
 
-    uint16_t ext_port = portmap_args.ext_port->ival[0];
+    int ext_port_i = portmap_args.ext_port->ival[0];
+    int int_port_i = portmap_args.int_port->ival[0];
     uint32_t int_ip = ipaddr_addr((char *)portmap_args.int_ip->sval[0]);
-    uint16_t int_port = portmap_args.int_port->ival[0];
-
-    //printf("portmap %d %d %x %d %x %d\n", add, tcp_udp, my_ip, ext_port, int_ip, int_port);
+    if (ext_port_i < 1 || ext_port_i > 65535 || int_port_i < 1 || int_port_i > 65535 || int_ip == IPADDR_NONE) {
+        printf("Invalid port (1-65535) or IP\n");
+        return 1;
+    }
 
     if (add) {
-        add_portmap(tcp_udp, ext_port, int_ip, int_port);
+        add_portmap(tcp_udp, (uint16_t)ext_port_i, int_ip, (uint16_t)int_port_i);
     } else {
-        del_portmap(tcp_udp, ext_port);
+        del_portmap(tcp_udp, (uint16_t)ext_port_i);
     }
 
     return ESP_OK;
@@ -486,6 +735,11 @@ static int show(int argc, char **argv)
     char* gateway_addr = NULL;
     char* ap_ssid = NULL;
     char* ap_passwd = NULL;
+    char* host = NULL;
+    char* sta_m = NULL;
+    char* ap_m = NULL;
+    int wdg = 0;
+    int ap_hid = 0;
 
     get_config_param_str("ssid", &ssid);
     get_config_param_str("ent_username", &ent_username);
@@ -496,6 +750,11 @@ static int show(int argc, char **argv)
     get_config_param_str("gateway_addr", &gateway_addr);
     get_config_param_str("ap_ssid", &ap_ssid);
     get_config_param_str("ap_passwd", &ap_passwd);
+    get_config_param_str("hostname", &host);
+    get_config_param_str("sta_mac", &sta_m);
+    get_config_param_str("ap_mac", &ap_m);
+    get_config_param_int("watchdog_sec", &wdg);
+    get_config_param_int("ap_hidden", &ap_hid);
 
     printf("STA SSID: %s Password: %s Enterprise: %s %s\n",
         ssid != NULL ? ssid : "<undef>",
@@ -503,8 +762,13 @@ static int show(int argc, char **argv)
         ((ent_username != NULL) && (strlen(ent_username) > 0)) ? ent_username : "<not active>",
         ((ent_username != NULL) && (strlen(ent_username) > 0) && (ent_identity != NULL) && (strlen(ent_identity) > 0)) ? ent_identity : ""
     );
-    printf("AP SSID: %s Password: %s\n", ap_ssid != NULL ? ap_ssid : "<undef>",
-        ap_passwd != NULL ? ap_passwd : "<undef>");
+    printf("AP SSID: %s Password: %s Hidden: %s\n", ap_ssid != NULL ? ap_ssid : "<undef>",
+        ap_passwd != NULL ? ap_passwd : "<undef>", ap_hid ? "yes" : "no");
+    printf("Hostname: %s | Watchdog: %ds | STA MAC: %s | AP MAC: %s\n",
+        (host != NULL && strlen(host) > 0) ? host : "<default>",
+        wdg,
+        (sta_m != NULL && strlen(sta_m) > 0) ? sta_m : "<default>",
+        (ap_m != NULL && strlen(ap_m) > 0) ? ap_m : "<default>");
     ip4_addr_t addr;
     addr.addr = my_ap_ip;
     printf("AP IP address: " IPSTR "\n", IP2STR(&addr));
@@ -518,6 +782,9 @@ static int show(int argc, char **argv)
     if (gateway_addr != NULL) free(gateway_addr);
     if (ap_ssid != NULL) free(ap_ssid);
     if (ap_passwd != NULL) free(ap_passwd);
+    if (host != NULL) free(host);
+    if (sta_m != NULL) free(sta_m);
+    if (ap_m != NULL) free(ap_m);
 
     printf("Uplink AP %sconnected\n", ap_connect?"":"not ");
     if (ap_connect) {
@@ -531,6 +798,40 @@ static int show(int argc, char **argv)
     return 0;
 }
 
+static struct {
+    struct arg_str *mac;
+    struct arg_end *end;
+} kick_arg;
+
+static int kick_cmd(int argc, char **argv)
+{
+    if (arg_parse(argc, argv, (void **) &kick_arg) != 0) {
+        arg_print_errors(stderr, kick_arg.end, argv[0]);
+        return 1;
+    }
+    esp_err_t err = kick_client_by_mac(kick_arg.mac->sval[0]);
+    if (err == ESP_OK) {
+        printf("Disconnected %s\n", kick_arg.mac->sval[0]);
+    } else {
+        printf("Failed to disconnect %s (%s)\n", kick_arg.mac->sval[0], esp_err_to_name(err));
+    }
+    return err;
+}
+
+static void register_kick(void)
+{
+    kick_arg.mac = arg_str1(NULL, NULL, "<mac>", "Client MAC xx:xx:xx:xx:xx:xx");
+    kick_arg.end = arg_end(1);
+    const esp_console_cmd_t cmd = {
+        .command = "kick",
+        .help = "Disconnect a connected AP client by MAC",
+        .hint = NULL,
+        .func = &kick_cmd,
+        .argtable = &kick_arg
+    };
+    ESP_ERROR_CHECK(esp_console_cmd_register(&cmd));
+}
+
 static void register_show(void)
 {
     const esp_console_cmd_t cmd = {
@@ -539,6 +840,13 @@ static void register_show(void)
         .hint = NULL,
         .func = &show,
     };
+    const esp_console_cmd_t status_cmd = {
+        .command = "status",
+        .help = "Alias for 'show'",
+        .hint = NULL,
+        .func = &show,
+    };
     ESP_ERROR_CHECK( esp_console_cmd_register(&cmd) );
+    ESP_ERROR_CHECK( esp_console_cmd_register(&status_cmd) );
 }
 

@@ -34,15 +34,20 @@ void initialize_nvs(void)
 //-----------------------------------------------------------------------------
 esp_err_t nvm_set_bool(const char *key, bool value)
 {
-
-    nvs_handle handle;
-    error_t err = nvs_open(PARAM_NAMESPACE, NVS_READWRITE, &handle);
+    nvs_handle_t handle;
+    esp_err_t err = nvs_open(PARAM_NAMESPACE, NVS_READWRITE, &handle);
     if (err != ESP_OK)
     {
         ESP_LOGI(TAG, "NVS open error");
-        return ESP_FAIL;
+        return err;
     }
-    return nvs_set_i32(handle, key, bool_to_int(value));
+    err = nvs_set_i32(handle, key, bool_to_int(value));
+    if (err == ESP_OK)
+    {
+        err = nvs_commit(handle);
+    }
+    nvs_close(handle);
+    return err;
 }
 
 //-----------------------------------------------------------------------------
@@ -56,17 +61,16 @@ esp_err_t nvm_erase(void)
         return ESP_FAIL;
     }
     err = nvs_erase_all(nvs_handle);
-    if (err != ESP_OK)
+    if (err == ESP_OK)
     {
-        ESP_LOGI(TAG, "NVS Erase all error");
-        return ESP_FAIL;
-    }
-    err = nvs_commit(nvs_handle);
-    if (err != ESP_OK)
-    {
-        return ESP_FAIL;
+        err = nvs_commit(nvs_handle);
     }
     nvs_close(nvs_handle);
+    if (err != ESP_OK)
+    {
+        ESP_LOGI(TAG, "NVS erase/commit error");
+        return ESP_FAIL;
+    }
     return ESP_OK;
 }
 
@@ -109,18 +113,19 @@ esp_err_t save_mac_addresses_as_json(cJSON *json) {
     nvs_handle_t handle;
     esp_err_t err = nvs_open(PARAM_NAMESPACE, NVS_READWRITE, &handle);
     if (err != ESP_OK) {
-        cJSON_Delete(json);
         return err;
     }
 
     char *serialized = cJSON_Print(json);
     if (serialized == NULL) {
-        cJSON_Delete(json);
         nvs_close(handle);
         return ESP_ERR_NO_MEM;
     }
 
     err = nvs_set_str(handle, NVS_KEY, serialized);
+    if (err == ESP_OK) {
+        err = nvs_commit(handle);
+    }
 
     ESP_LOGI("MACS ARE","%s",serialized);
     free(serialized);

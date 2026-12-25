@@ -5,6 +5,7 @@
  *Licensed under MIT
  *
  */
+#include <ctype.h>
 #include <stdio.h>
 #include <string.h>
 #include <time.h>
@@ -88,9 +89,9 @@ char* url_decode(const char* src) {
 
     char* p = dest;
     while (*src != '\0') {
-        if (*src == '%' && *(src + 1) != '\0' && *(src + 2) != '\0') {
+        if (*src == '%' && isxdigit((unsigned char)*(src + 1)) && isxdigit((unsigned char)*(src + 2))) {
             char hex[3] = { *(src + 1), *(src + 2), '\0' };
-            int i = strtol(hex, NULL, 16);
+            int i = (int)strtol(hex, NULL, 16);
             *p++ = (char)i;
             src += 3;
         }

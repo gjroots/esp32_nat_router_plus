@@ -29,16 +29,28 @@
 
 static const char *TAG = "Router_handler";
 
-struct portmap_table_entry
-{
-    u32_t daddr;
-    u16_t mport;
-    u16_t dport;
-    u8_t proto;
-    u8_t valid;
-};
 struct portmap_table_entry portmap_tab[IP_PORTMAP_MAX];
 
+static esp_err_t save_portmap_blob(void)
+{
+    nvs_handle_t nvs;
+    esp_err_t err = nvs_open(PARAM_NAMESPACE, NVS_READWRITE, &nvs);
+    if (err != ESP_OK)
+    {
+        return err;
+    }
+    err = nvs_set_blob(nvs, "portmap_tab", portmap_tab, sizeof(portmap_tab));
+    if (err == ESP_OK)
+    {
+        err = nvs_commit(nvs);
+        if (err == ESP_OK)
+        {
+            ESP_LOGI(TAG, "New portmap table stored.");
+        }
+    }
+    nvs_close(nvs);
+    return err;
+}
 
 //-----------------------------------------------------------------------------
 esp_err_t apply_portmap_tab()
@@ -123,8 +135,13 @@ esp_err_t get_portmap_tab()
 //-----------------------------------------------------------------------------
 esp_err_t add_portmap(u8_t proto, u16_t mport, u32_t daddr, u16_t dport)
 {
-    esp_err_t err;
-    nvs_handle_t nvs;
+    for (int i = 0; i < IP_PORTMAP_MAX; i++)
+    {
+        if (portmap_tab[i].valid && portmap_tab[i].mport == mport && portmap_tab[i].proto == proto)
+        {
+            return ESP_ERR_INVALID_ARG;
+        }
+    }
 
     for (int i = 0; i < IP_PORTMAP_MAX; i++)
     {
@@ -136,24 +153,12 @@ esp_err_t add_portmap(u8_t proto, u16_t mport, u32_t daddr, u16_t dport)
             portmap_tab[i].dport = dport;
             portmap_tab[i].valid = 1;
 
-            err = nvs_open(PARAM_NAMESPACE, NVS_READWRITE, &nvs);
+            esp_err_t err = save_portmap_blob();
             if (err != ESP_OK)
             {
                 return err;
             }
-            err = nvs_set_blob(nvs, "portmap_tab", portmap_tab, sizeof(portmap_tab));
-            if (err == ESP_OK)
-            {
-                err = nvs_commit(nvs);
-                if (err == ESP_OK)
-                {
-                    ESP_LOGI(TAG, "New portmap table stored.");
-                }
-            }
-            nvs_close(nvs);
-
             ip_portmap_add(proto, my_ip, mport, daddr, dport);
-
             return ESP_OK;
         }
     }
@@ -164,36 +169,19 @@ esp_err_t add_portmap(u8_t proto, u16_t mport, u32_t daddr, u16_t dport)
 //-----------------------------------------------------------------------------
 esp_err_t del_portmap(u8_t proto, u16_t mport)
 {
-    esp_err_t err;
-    nvs_handle_t nvs;
-
     for (int i = 0; i < IP_PORTMAP_MAX; i++)
     {
         if (portmap_tab[i].valid && portmap_tab[i].mport == mport && portmap_tab[i].proto == proto)
         {
             portmap_tab[i].valid = 0;
-
-            err = nvs_open(PARAM_NAMESPACE, NVS_READWRITE, &nvs);
+            esp_err_t err = save_portmap_blob();
             if (err != ESP_OK)
             {
                 return err;
             }
-            err = nvs_set_blob(nvs, "portmap_tab", portmap_tab, sizeof(portmap_tab));
-            if (err == ESP_OK)
-            {
-                err = nvs_commit(nvs);
-                if (err == ESP_OK)
-                {
-                    ESP_LOGI(TAG, "New portmap table stored.");
-                }
-            }
-            nvs_close(nvs);
-
             ip_portmap_remove(proto, mport);
             return ESP_OK;
         }
     }
     return ESP_OK;
 }
-
-//-----------------------------------------------------------------------------

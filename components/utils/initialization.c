@@ -17,20 +17,23 @@ static const char *TAG = "utils/initialization";
 bool IsLedEnable = true, IsWebServerEnable = true,
      IsCustomDnsEnable = false, IsRandomizeMacEnable = false,
      IsDarkModeEnable = false, IsWifiAuthFail = false, 
-     IsMacFilterEnable = false, IsAllowList = false;
+     IsMacFilterEnable = false, IsAllowList = false,
+     IsApHidden = false;
 
 char *ssid, *ent_username, *ent_identity,
     *passwd, *static_ip, *subnet_mask, *gateway_addr,
     *ap_ssid, *ap_passwd, *ap_ip, *customDNSip, *authUsername,
-    *authPass, *macAp, *dnsIP = "";
+    *authPass, *macAp, *dnsIP = "", *hostname, *sta_mac, *ap_mac;
+
+int watchdog_sec = 0;
 
 char currentMAC[18];
 
 //-----------------------------------------------------------------------------
-esp_err_t IRAM_ATTR parms_init()
+esp_err_t parms_init()
 {
     int webServer = 1, ledEnable = 1, customDnsEnable = 0,
-        darkModeEnable = 0, randomizeMac = 0, isMacFilterEnable = 0, isAllowList = 0;
+        darkModeEnable = 0, randomizeMac = 0, isMacFilterEnable = 0, isAllowList = 0, apHidden = 0;
 
     // ESP_LOGW(TAG, "initialization Started");
     get_config_param_str("ssid", &ssid);
@@ -47,16 +50,21 @@ esp_err_t IRAM_ATTR parms_init()
     get_config_param_str("auth_username", &authUsername);
     // get_config_param_str("mac_ap", &macAp);
     get_config_param_str("auth_password", &authPass);
+    get_config_param_str("hostname", &hostname);
+    get_config_param_str("sta_mac", &sta_mac);
+    get_config_param_str("ap_mac", &ap_mac);
 
     get_config_param_int("web_server", &webServer);
     get_config_param_int("led_enable", &ledEnable);
     get_config_param_int("custom_dns", &customDnsEnable);
     get_config_param_int("dark_mode", &darkModeEnable);
     get_config_param_int("randomize_mac", &randomizeMac);
-    get_config_param_int("max_login_attempts", &max_login_attempts);
-    get_config_param_int("lock_out_time_minutes", &lock_out_time_minutes);
+    get_config_param_int("max_attempts", &max_login_attempts);
+    get_config_param_int("lockout_min", &lock_out_time_minutes);
     get_config_param_int("mac_Filter", &isMacFilterEnable);
     get_config_param_int("Is_allow_list", &isAllowList);
+    get_config_param_int("watchdog_sec", &watchdog_sec);
+    get_config_param_int("ap_hidden", &apHidden);
 
     ap_ssid = (ap_ssid != NULL) ? ap_ssid : DEFAULT_SSID;
     ap_passwd = (ap_passwd != NULL) ? ap_passwd : "";
@@ -74,6 +82,10 @@ esp_err_t IRAM_ATTR parms_init()
 
     authUsername = (authUsername != NULL) ? authUsername : DEFAULT_ADMIN_USERNAME;
     authPass = (authPass != NULL) ? authPass : DEFAULT_ADMIN_PASSWORD;
+    hostname = (hostname != NULL) ? hostname : "";
+    sta_mac = (sta_mac != NULL) ? sta_mac : "";
+    ap_mac = (ap_mac != NULL) ? ap_mac : "";
+    watchdog_sec = (watchdog_sec < 0) ? 0 : watchdog_sec;
     max_login_attempts = (max_login_attempts <= 0) ? MAX_LOGIN_ATTEMPTS : max_login_attempts;
     lock_out_time_minutes = (lock_out_time_minutes <= 0) ? LOCK_OUT_TIME_MINUTES : lock_out_time_minutes;
 
@@ -84,6 +96,7 @@ esp_err_t IRAM_ATTR parms_init()
     IsRandomizeMacEnable = (randomizeMac != 0);
     IsMacFilterEnable = (isMacFilterEnable != 0);
     IsAllowList = (isAllowList != 0);
+    IsApHidden = (apHidden != 0);
     auth_info.username = authUsername;
     auth_info.password = authPass;
 

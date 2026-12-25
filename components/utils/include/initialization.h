@@ -25,12 +25,13 @@ extern "C"
 #define DEFAULT_SSID "ESP32_NAT_Router +"
 
     extern bool IsLedEnable, IsWebServerEnable, IsCustomDnsEnable,
-        IsRandomizeMacEnable, IsDarkModeEnable, IsWifiAuthFail, IsMacFilterEnable, IsAllowList;
+        IsRandomizeMacEnable, IsDarkModeEnable, IsWifiAuthFail, IsMacFilterEnable, IsAllowList,
+        IsApHidden;
 
     extern char *customDNSip, *authUsername,
-        *authPass, *macAp, *dnsIP, *cache;
+        *authPass, *macAp, *dnsIP, *cache, *hostname, *sta_mac, *ap_mac;
     extern char currentMAC[18];
-    extern int max_login_attempts, lock_out_time_minutes;
+    extern int max_login_attempts, lock_out_time_minutes, watchdog_sec;
     esp_err_t parms_init();
 
     typedef struct

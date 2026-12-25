@@ -10,13 +10,17 @@
 #include <stdio.h>
 #include <string.h>
 #include <ctype.h>
+#include <inttypes.h>
+#include "esp_idf_version.h"
 #include "esp_log.h"
 #include "esp_console.h"
 #include "esp_system.h"
 #include "esp_sleep.h"
 #include "spi_flash_mmap.h"
+#include "driver/gpio.h"
 #include "driver/rtc_io.h"
 #include "driver/uart.h"
+#include "driver/uart_wakeup.h"
 #include "argtable3/argtable3.h"
 #include "freertos/FreeRTOS.h"
 #include "freertos/task.h"
@@ -67,7 +71,7 @@ static int get_version(int argc, char **argv)
     printf("Chip info:\r\n");
     printf("\tmodel:%s\r\n", info.model == CHIP_ESP32 ? "ESP32" : "Unknow");
     printf("\tcores:%d\r\n", info.cores);
-    printf("\tfeature:%s%s%s%s%ld%s\r\n",
+    printf("\tfeature:%s%s%s%s%" PRIu32 "%s\r\n",
            info.features & CHIP_FEATURE_WIFI_BGN ? "/802.11bgn" : "",
            info.features & CHIP_FEATURE_BLE ? "/BLE" : "",
            info.features & CHIP_FEATURE_BT ? "/BT" : "",
@@ -94,6 +98,7 @@ static int restart(int argc, char **argv)
 {
     ESP_LOGI(TAG, "Restarting");
     esp_restart();
+    return 0;
 }
 
 static void register_restart(void)
@@ -221,13 +226,18 @@ static int deep_sleep(int argc, char **argv)
                  io_num, level ? "HIGH" : "LOW");
 
         #if defined(CONFIG_IDF_TARGET_ESP32) || defined(CONFIG_IDF_TARGET_ESP32S2)
+        #if ESP_IDF_VERSION >= ESP_IDF_VERSION_VAL(5, 3, 0)
+            ESP_ERROR_CHECK( esp_sleep_enable_ext1_wakeup_io(1ULL << io_num, level) );
+        #else
             ESP_ERROR_CHECK( esp_sleep_enable_ext1_wakeup(1ULL << io_num, level) );
+        #endif
         #endif
     }
     #if defined(CONFIG_IDF_TARGET_ESP32) || defined(CONFIG_IDF_TARGET_ESP32S2)
         rtc_gpio_isolate(GPIO_NUM_12);
     #endif
     esp_deep_sleep_start();
+    return 0;
 }
 
 static void register_deep_sleep(void)
@@ -295,29 +305,31 @@ static int light_sleep(int argc, char **argv)
     if (io_count > 0) {
         ESP_ERROR_CHECK( esp_sleep_enable_gpio_wakeup() );
     }
+#if SOC_UART_WAKEUP_SUPPORT_ACTIVE_THRESH_MODE
     if (CONFIG_ESP_CONSOLE_UART_NUM <= UART_NUM_1) {
         ESP_LOGI(TAG, "Enabling UART wakeup (press ENTER to exit light sleep)");
-        ESP_ERROR_CHECK( uart_set_wakeup_threshold(CONFIG_ESP_CONSOLE_UART_NUM, 3) );
+        uart_wakeup_cfg_t wakeup_cfg = {
+            .wakeup_mode = UART_WK_MODE_ACTIVE_THRESH,
+            .rx_edge_threshold = 3,
+        };
+        ESP_ERROR_CHECK( uart_wakeup_setup(CONFIG_ESP_CONSOLE_UART_NUM, &wakeup_cfg) );
         ESP_ERROR_CHECK( esp_sleep_enable_uart_wakeup(CONFIG_ESP_CONSOLE_UART_NUM) );
     }
+#endif
     fflush(stdout);
     uart_wait_tx_idle_polling(CONFIG_ESP_CONSOLE_UART_NUM);
     esp_light_sleep_start();
-    esp_sleep_wakeup_cause_t cause = esp_sleep_get_wakeup_cause();
+    uint32_t causes = esp_sleep_get_wakeup_causes();
     const char *cause_str;
-    switch (cause) {
-    case ESP_SLEEP_WAKEUP_GPIO:
+    if (causes & BIT(ESP_SLEEP_WAKEUP_GPIO)) {
         cause_str = "GPIO";
-        break;
-    case ESP_SLEEP_WAKEUP_UART:
+    } else if (causes & BIT(ESP_SLEEP_WAKEUP_UART)) {
         cause_str = "UART";
-        break;
-    case ESP_SLEEP_WAKEUP_TIMER:
+    } else if (causes & BIT(ESP_SLEEP_WAKEUP_TIMER)) {
         cause_str = "timer";
-        break;
-    default:
+    } else {
         cause_str = "unknown";
-        printf("%d\n", cause);
+        printf("%" PRIu32 "\n", causes);
     }
     ESP_LOGI(TAG, "Woke up from: %s", cause_str);
     return 0;

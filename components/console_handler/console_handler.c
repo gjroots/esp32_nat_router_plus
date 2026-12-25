@@ -14,14 +14,11 @@
 #include <esp_vfs_dev.h>
 #include <driver/uart.h>
 #include "driver/uart_vfs.h"
-#include "driver/usb_serial_jtag_vfs.h"
 #include <linenoise/linenoise.h>
 #include <argtable3/argtable3.h>
 #include <esp_vfs_fat.h>
 #include <esp_task_wdt.h>
 #include "esp_sleep.h"
-#include "esp_vfs_dev.h"
-#include "driver/usb_serial_jtag.h"
 #include "router_globals.h"
 #include "console_handler.h"
 

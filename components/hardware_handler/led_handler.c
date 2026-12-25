@@ -5,6 +5,8 @@
  *Licensed under MIT
  *
  */
+#include <freertos/FreeRTOS.h>
+#include <freertos/task.h>
 #include "led_handler.h"
 #include "hardware_handler.h"
 #include "router_globals.h"

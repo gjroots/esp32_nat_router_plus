@@ -1,9 +1,19 @@
-#
-# This is a project Makefile. It is assumed the directory this Makefile resides in is a
-# project subdirectory.
-#
+.PHONY: web serve-web build flash monitor clean
 
-# PROJECT_NAME := esp32_nat_router
+web:
+	python3 pre_extra_script.py
 
-include $(IDF_PATH)/make/project.mk
+serve-web:
+	python3 components/web_server/www/dev_server.py
 
+build: web
+	pio run
+
+flash: web
+	pio run -t upload
+
+monitor:
+	pio device monitor
+
+clean:
+	pio run -t clean

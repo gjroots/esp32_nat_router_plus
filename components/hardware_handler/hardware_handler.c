@@ -5,7 +5,6 @@
  *Licensed under MIT 
  *
  */
-#include <driver/ledc.h>
 #include <driver/gpio.h>
 
 #include "hardware_handler.h"

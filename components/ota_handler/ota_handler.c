@@ -33,9 +33,16 @@ esp_err_t ota_update_handler(httpd_req_t *req)
   const esp_partition_t *update_partition = esp_ota_get_next_update_partition(NULL);
   const esp_partition_t *running_partition = esp_ota_get_running_partition();
 
+  if (req->content_len <= 0)
+  {
+    httpd_resp_send_err(req, HTTPD_400_BAD_REQUEST, "Empty firmware upload");
+    return ESP_FAIL;
+  }
+
   if (!update_partition)
   {
     ESP_LOGE(TAG, "Failed to get update partition");
+    httpd_resp_send_err(req, HTTPD_500_INTERNAL_SERVER_ERROR, "No OTA partition");
     return ESP_FAIL;
   }
 
@@ -48,6 +55,7 @@ esp_err_t ota_update_handler(httpd_req_t *req)
   if (err != ESP_OK)
   {
     ESP_LOGE(TAG, "Failed to begin OTA (%s)", esp_err_to_name(err));
+    httpd_resp_send_err(req, HTTPD_500_INTERNAL_SERVER_ERROR, "OTA begin failed");
     return err;
   }
 
@@ -62,6 +70,7 @@ esp_err_t ota_update_handler(httpd_req_t *req)
       }
       ESP_LOGE(TAG, "Failed to receive OTA data (%s)", esp_err_to_name(ret));
       esp_ota_abort(update_handle);
+      httpd_resp_send_err(req, HTTPD_400_BAD_REQUEST, "OTA upload interrupted");
       return ESP_FAIL;
     }
     remaining -= ret;
@@ -70,6 +79,7 @@ esp_err_t ota_update_handler(httpd_req_t *req)
     {
       ESP_LOGE(TAG, "Failed to write OTA data (%s)", esp_err_to_name(err));
       esp_ota_abort(update_handle);
+      httpd_resp_send_err(req, HTTPD_400_BAD_REQUEST, "Invalid firmware image (use app bin, not full 0x0 bin)");
       return ESP_FAIL;
     }
   }
@@ -79,6 +89,7 @@ esp_err_t ota_update_handler(httpd_req_t *req)
   {
     ESP_LOGE(TAG, "Failed to end OTA (%s)", esp_err_to_name(err));
     esp_ota_abort(update_handle);
+    httpd_resp_send_err(req, HTTPD_400_BAD_REQUEST, "Firmware validation failed");
     return ESP_FAIL;
   }
 
@@ -87,6 +98,7 @@ esp_err_t ota_update_handler(httpd_req_t *req)
   {
     ESP_LOGE(TAG, "Failed to set boot partition (%s)", esp_err_to_name(err));
     esp_ota_abort(update_handle);
+    httpd_resp_send_err(req, HTTPD_500_INTERNAL_SERVER_ERROR, "Failed to set boot partition");
     return ESP_FAIL;
   }
 
@@ -117,11 +129,7 @@ void ota_update_task(void *Param)
     }
   }
 
-  const uint32_t task_delay_ms = 10;
-  while (1)
-  {
-    vTaskDelay(task_delay_ms / portTICK_PERIOD_MS);
-  }
+  vTaskDelete(NULL);
 }
 
 void ota_update_init(void)

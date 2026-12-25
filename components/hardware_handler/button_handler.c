@@ -6,6 +6,8 @@
  *
  */
 
+#include <freertos/FreeRTOS.h>
+#include <freertos/task.h>
 #include "button_handler.h"
 #include "hardware_handler.h"
 #include "router_globals.h"

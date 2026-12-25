@@ -21,6 +21,8 @@
 	"webServer":	true,
 	"authUsername":	"admin",
 	"authPassword":	"123456789",
+	"hostname":	"",
+	"watchdogSec":	0,
 	"maxLoginAttempts":	5,
 	"blockingTimeMin":	1
 }

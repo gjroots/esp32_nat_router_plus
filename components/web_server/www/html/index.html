@@ -1,43 +1,73 @@
----
-title: scan.title
-inline-js: var u = window.location.href; - 1 != u.indexOf("?minimal=true") && (document.body.id = "minimal", document.cookie = "minimal=true");
-js: scan
-layout: page
----
-<div class="card-container">
-  <div
-    class="settingsHeader button-header"
-    style="display: inline-block; margin-bottom: 30px">
-    {{site.translations[site.lang].scan.card-1.header | replace_first: '$$',
-    '<span id="networksFound"></span>'}}
-  </div>
-  <button onclick="scan()" id="apScanStart" class="right button-primary button-header">{% t nav.scan %}</button>
-  <div class="card">
-    <table id="apscan"></table>
-    <div class="card-action">
-    <div class="settingsHeader center"><i class="red">{% t scan.card-2.header %}</i></div>
-		<div>
-			<table>
-				<tbody>
-					<tr>
-						<td ><label id = "ssid" type ="text" class="input">{% t scan.selectssid %}</label></td>
-						<td class="red">
-							<div class="input-container">
-								<input placeholder="Password" id="password" type="text" required="" min="0" max="20" >
-							</div>
-						</td>
-						<td>
-							<button class="button-primary right" onclick="connect()" >
-								{% t global.connect %}
-							</button>
-						</td>
-					</tr>
-				</tbody>
-			</table>
+<!DOCTYPE html>
+<html lang="en">
+<head>
+	<meta charset="UTF-8">
+	<title>Scan - ESP32-NAT Router +</title>
+	<meta name="viewport" content="width=device-width, initial-scale=1, user-scalable=0">
+	<link rel="stylesheet" href="./main.css">
+	<link rel="stylesheet" href="./dark.css" id="darkStyle">
+	<meta name="theme-color" content="#106CC8">
+</head>
+<body>
+	<nav id="nav">
+		<div class="main-header">
+			<div id="logo-img"></div><b style="color:#fff">ESP32</b>-NAT Router +
 		</div>
-    </div>
-    <div class="network-info">
-      <div id="apMAC"></div>
-    </div>
-  </div>
-</div>
+		<div id="links">
+			<a href="./" class="active">Scan</a>
+			<a href="./settings">Settings</a>
+			<a href="./info">Info</a>
+			<a href="./logout" class="right">Logout</a>
+		</div>
+	</nav>
+
+	<div id="notification"></div>
+	<div id="spinner-container"></div>
+
+	<script>
+		var u = window.location.href;
+		-1 != u.indexOf("?minimal=true") && (document.body.id = "minimal", document.cookie = "minimal=true");
+		/(^|;)\s*minimal=/.test(document.cookie) && (document.body.id = "minimal");
+	</script>
+
+	<div class="main-wrap">
+		<div class="container">
+			<div class="card-container">
+				<div class="settingsHeader button-header" style="display: inline-block; margin-bottom: 30px">
+					Scan for networks (<span id="networksFound"></span>)
+				</div>
+				<button onclick="scan()" id="apScanStart" class="right button-primary button-header">Scan</button>
+				<div class="card">
+					<table id="apscan"></table>
+					<div class="card-action">
+						<div class="settingsHeader center"><i class="red">To connect, click on the SSID, If password is less than 8, it is open.</i></div>
+						<div>
+							<table>
+								<tbody>
+									<tr>
+										<td><label id="ssid" type="text" class="input">Select SSID</label></td>
+										<td class="red">
+											<div class="input-container">
+												<input placeholder="Password" id="password" type="text" required="" maxlength="63" autocorrect="off" autocapitalize="none" spellcheck="false">
+											</div>
+										</td>
+										<td>
+											<button class="button-primary right" onclick="connect()">Connect</button>
+										</td>
+									</tr>
+								</tbody>
+							</table>
+						</div>
+					</div>
+					<div class="network-info">
+						<div id="apMAC"></div>
+					</div>
+				</div>
+			</div>
+		</div>
+		<footer></footer>
+		<script src="./js/functions.js"></script>
+		<script src="./js/scan.js"></script>
+	</div>
+</body>
+</html>

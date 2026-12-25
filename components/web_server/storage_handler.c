@@ -7,7 +7,10 @@
  */
 #include <stdio.h>
 #include <string.h>
+#include <strings.h>
 #include <esp_log.h>
+#include <cJSON.h>
+#include <lwip/inet.h>
 #include <nvs.h>
 #include "cmd_nvs.h"
 #include "auth_handler.h"
@@ -17,227 +20,333 @@
 #include "utils.h"
 #include "mac_filter.h"
 
-static const char *TAG = "url_handler/get_data_handler";
+static const char *TAG = "url_handler/storage_handler";
 
-bool error = false;
+typedef enum {
+    STR_PLAIN = 0,
+    STR_IP_OPTIONAL,
+    STR_IP_REQUIRED,
+} str_param_kind_t;
 
-//-----------------------------------------------------------------------------
-esp_err_t save_settings_data_handler(httpd_req_t *req)
+static const cJSON *get_json_field(const cJSON *root, const char *key, const char *fallback_key)
 {
-
-    char *query_buf;
-    size_t query_buf_len;
-    char param_buf[64];
-    esp_err_t err;
-    bool valid_query = false;
-
-    // get the query string
-    query_buf_len = httpd_req_get_url_query_len(req) + 1;
-    query_buf = malloc(query_buf_len);
-    if (query_buf == NULL)
+    const cJSON *item = cJSON_GetObjectItemCaseSensitive(root, key);
+    if (item == NULL && fallback_key != NULL)
     {
-        return ESP_ERR_NO_MEM;
+        item = cJSON_GetObjectItemCaseSensitive(root, fallback_key);
     }
-    err = httpd_req_get_url_query_str(req, query_buf, query_buf_len);
+    return item;
+}
+
+static void save_str_param(nvs_handle_t handle, const cJSON *root,
+                           const char *param_key, const char *fallback_key,
+                           const char *nvs_key, char **target,
+                           str_param_kind_t kind, bool *ok)
+{
+    const cJSON *item = get_json_field(root, param_key, fallback_key);
+    if (!cJSON_IsString(item) || item->valuestring == NULL)
+    {
+        return;
+    }
+
+    char *val = strdup(item->valuestring);
+    if (val == NULL)
+    {
+        *ok = false;
+        return;
+    }
+
+    if (kind == STR_IP_OPTIONAL && val[0] == '\0')
+    {
+        *target = val;
+        if (nvs_set_str(handle, nvs_key, "") != ESP_OK)
+        {
+            *ok = false;
+        }
+        return;
+    }
+
+    if (kind != STR_PLAIN && strcmp(val, "default") != 0 && !is_valid_ip(val))
+    {
+        ESP_LOGE(TAG, "Invalid IP for %s: %s", nvs_key, val);
+        free(val);
+        *ok = false;
+        return;
+    }
+
+    *target = val;
+    if (strcmp(nvs_key, "custom_dns_ip") == 0 && strcmp(val, "default") == 0)
+    {
+        return;
+    }
+
+    esp_err_t err = nvs_set_str(handle, nvs_key, val);
     if (err != ESP_OK)
     {
-        free(query_buf);
-        return err;
+        ESP_LOGE(TAG, "NVS set str %s failed (%s)", nvs_key, esp_err_to_name(err));
+        *ok = false;
     }
+}
 
-    nvs_handle handle;
-    err = nvs_open(PARAM_NAMESPACE, NVS_READWRITE, &handle);
-    if (err != ESP_OK)
+static void save_int_param(nvs_handle_t handle, const cJSON *root,
+                           const char *param_key, const char *nvs_key,
+                           int *target, bool *ok)
+{
+    const cJSON *item = cJSON_GetObjectItemCaseSensitive(root, param_key);
+    if (item == NULL)
     {
-        ESP_LOGI(TAG, "NVS error");
-        valid_query = false;
+        return;
     }
-
-    if (httpd_query_key_value(query_buf, "ssid", param_buf, sizeof(param_buf)) == ESP_OK)
+    if (cJSON_IsNumber(item))
     {
-        ssid = html_escape(strdup(param_buf));
-        err = nvs_set_str(handle, "ssid", ssid);
+        *target = item->valueint;
     }
-    if (httpd_query_key_value(query_buf, "password", param_buf, sizeof(param_buf)) == ESP_OK)
+    else if (cJSON_IsString(item) && item->valuestring != NULL)
     {
-        passwd = html_escape(strdup(param_buf));
-        err = nvs_set_str(handle, "passwd", passwd);
-    }
-    if (httpd_query_key_value(query_buf, "ent_username", param_buf, sizeof(param_buf)) == ESP_OK)
-    {
-        ent_username = html_escape(strdup(param_buf));
-        err = nvs_set_str(handle, "ent_username", ent_username);
-    }
-    if (httpd_query_key_value(query_buf, "ent_identity", param_buf, sizeof(param_buf)) == ESP_OK)
-    {
-        ent_identity = html_escape(strdup(param_buf));
-        err = nvs_set_str(handle, "ent_identity", ent_identity);
-    }
-    if (httpd_query_key_value(query_buf, "apSsid", param_buf, sizeof(param_buf)) == ESP_OK)
-    {
-        ap_ssid = html_escape(strdup(param_buf));
-        err = nvs_set_str(handle, "ap_ssid", ap_ssid);
-    }
-
-    if (httpd_query_key_value(query_buf, "apPassword", param_buf, sizeof(param_buf)) == ESP_OK)
-    {
-        ap_passwd = html_escape(strdup(param_buf));
-        err = nvs_set_str(handle, "ap_passwd", ap_passwd);
-    }
-    // if (httpd_query_key_value(query_buf, "macAp", param_buf, sizeof(param_buf)) == ESP_OK)
-    // {
-    //     macAp = html_escape(strdup(param_buf));
-    //     err = nvs_set_str(handle, "macAp", macAp);
-    // }
-    if (httpd_query_key_value(query_buf, "staticIP", param_buf, sizeof(param_buf)) == ESP_OK)
-    {
-        static_ip = html_escape(strdup(param_buf));
-        if (is_valid_ip(static_ip))
-            err = nvs_set_str(handle, "static_ip", static_ip);
-        else
-            ESP_LOGE(TAG, "Invalid Static IP Address");
-    }
-    if (httpd_query_key_value(query_buf, "subnetMask", param_buf, sizeof(param_buf)) == ESP_OK)
-    {
-        subnet_mask = html_escape(strdup(param_buf));
-        if (is_valid_ip(subnet_mask))
-            err = nvs_set_str(handle, "subnet_mask", subnet_mask);
-        else
-            ESP_LOGE(TAG, "Invalid Subnet Mask Address");
-    }
-    if (httpd_query_key_value(query_buf, "gateWay", param_buf, sizeof(param_buf)) == ESP_OK)
-    {
-        gateway_addr = html_escape(strdup(param_buf));
-        if (is_valid_ip(gateway_addr))
-            err = nvs_set_str(handle, "gateway_addr", gateway_addr);
-        else
-            ESP_LOGE(TAG, "Invalid Gateway Addr Address");
-        }
-    if (httpd_query_key_value(query_buf, "apIP", param_buf, sizeof(param_buf)) == ESP_OK)
-    {
-        ap_ip = html_escape(strdup(param_buf));
-        if (is_valid_ip(ap_ip))
-            err = nvs_set_str(handle, "ap_ip", ap_ip);
-        else
-            ESP_LOGE(TAG, "Invalid AP IP Address");
-    }
-
-    if (httpd_query_key_value(query_buf, "dnsIP", param_buf, sizeof(param_buf)) == ESP_OK)
-    {
-        customDNSip = html_escape(strdup(param_buf));
-        if (strcmp(customDNSip, "default") != 0)
-        {
-            if (is_valid_ip(customDNSip))
-                err = nvs_set_str(handle, "custom_dns_ip", customDNSip);
-            else
-                ESP_LOGE(TAG, "Invalid DNS IP Address");
-        }
-    }
-
-    if (httpd_query_key_value(query_buf, "adminUsername", param_buf, sizeof(param_buf)) == ESP_OK)
-    {
-        authUsername = html_escape(strdup(param_buf));
-        err = nvs_set_str(handle, "auth_username", authUsername);
-    }
-    if (httpd_query_key_value(query_buf, "adminPassword", param_buf, sizeof(param_buf)) == ESP_OK)
-    {
-        authPass = html_escape(strdup(param_buf));
-        err = nvs_set_str(handle, "auth_password", authPass);
-    }
-
-    if (httpd_query_key_value(query_buf, "maxLoginAttempts", param_buf, sizeof(param_buf)) == ESP_OK)
-    {
-        max_login_attempts = atoi(html_escape(strdup(param_buf)));
-        err = nvs_set_i32(handle, "max_login_attempts", max_login_attempts);
-    }
-
-    if (httpd_query_key_value(query_buf, "blockingTimeMin", param_buf, sizeof(param_buf)) == ESP_OK)
-    {
-        lock_out_time_minutes = atoi(html_escape(strdup(param_buf)));
-        err = nvs_set_i32(handle, "lock_out_time_minutes", lock_out_time_minutes);
-    }
-
-    if (httpd_query_key_value(query_buf, "randMacAp", param_buf, sizeof(param_buf)) == ESP_OK)
-    {
-        IsRandomizeMacEnable = str_to_bool(html_escape(strdup(param_buf)));
-        err = nvs_set_i32(handle, "randomize_mac", bool_to_int(IsRandomizeMacEnable));
-    }
-
-    if (httpd_query_key_value(query_buf, "CustomDns", param_buf, sizeof(param_buf)) == ESP_OK)
-    {
-
-        IsCustomDnsEnable = str_to_bool(html_escape(strdup(param_buf)));
-        err = nvs_set_i32(handle, "custom_dns", bool_to_int(IsCustomDnsEnable));
-    }
-
-    if (httpd_query_key_value(query_buf, "ledEnable", param_buf, sizeof(param_buf)) == ESP_OK)
-    {
-        IsLedEnable = str_to_bool(html_escape(strdup(param_buf)));
-        err = nvs_set_i32(handle, "led_enable", bool_to_int(IsLedEnable));
-    }
-
-    if (httpd_query_key_value(query_buf, "webServer", param_buf, sizeof(param_buf)) == ESP_OK)
-    {
-        IsWebServerEnable = str_to_bool(html_escape(strdup(param_buf)));
-        err = nvs_set_i32(handle, "web_server", bool_to_int(IsWebServerEnable));
-    }
-    if (httpd_query_key_value(query_buf, "darkMode", param_buf, sizeof(param_buf)) == ESP_OK)
-    {
-        IsDarkModeEnable = str_to_bool(html_escape(strdup(param_buf)));
-        err = nvs_set_i32(handle, "dark_mode", bool_to_int(IsDarkModeEnable));
-    }
-    if (httpd_query_key_value(query_buf, "macFilterEnable", param_buf, sizeof(param_buf)) == ESP_OK)
-    {
-        IsMacFilterEnable = str_to_bool(html_escape(strdup(param_buf)));
-        err = nvs_set_i32(handle, "mac_Filter", bool_to_int(IsMacFilterEnable));
-        printf("Commit failed! (%s)\n", esp_err_to_name(err));
-
-    }
-    ///////////////////
-    if (httpd_query_key_value(query_buf, "add_mac_address", param_buf, sizeof(param_buf)) == ESP_OK)
-    {
-        store_mac_address_in_nvs(html_escape(strdup(param_buf)));
-        refresh_mac_filter();
-
-    }
-    
-    if (httpd_query_key_value(query_buf, "remove_mac_address", param_buf, sizeof(param_buf)) == ESP_OK)
-    {
-        remove_mac_address_from_nvs(html_escape(strdup(param_buf)));
-        refresh_mac_filter();
-    }
-    
-    if (httpd_query_key_value(query_buf, "filter_list_type", param_buf, sizeof(param_buf)) == ESP_OK)
-    {
-        IsAllowList = word_check(html_escape(strdup(param_buf)),"Allow");
-        err = nvs_set_i32(handle, "Is_allow_list", bool_to_int(IsAllowList));
-        refresh_mac_filter();
-    }
-
-
-/////////////////
-
-    valid_query = (err == ESP_OK);
-
-    if (valid_query)
-    {
-        err = nvs_commit(handle);
-        if (err != ESP_OK)
-        {
-            free(query_buf);
-            nvs_close(handle);
-            return err;
-        }
-        nvs_close(handle);
-        free(query_buf);
-        return httpd_resp_send(req, "true", HTTPD_RESP_USE_STRLEN);
+        *target = atoi(item->valuestring);
     }
     else
     {
-        nvs_close(handle);
-        free(query_buf);
-        return httpd_resp_send(req, "false", HTTPD_RESP_USE_STRLEN);
+        return;
+    }
+    esp_err_t err = nvs_set_i32(handle, nvs_key, *target);
+    if (err != ESP_OK)
+    {
+        ESP_LOGE(TAG, "NVS set i32 %s failed (%s)", nvs_key, esp_err_to_name(err));
+        *ok = false;
+    }
+}
+
+static void save_bool_param(nvs_handle_t handle, const cJSON *root,
+                            const char *param_key, const char *nvs_key,
+                            bool *target, bool *ok)
+{
+    const cJSON *item = cJSON_GetObjectItemCaseSensitive(root, param_key);
+    if (item == NULL)
+    {
+        return;
+    }
+    if (cJSON_IsBool(item))
+    {
+        *target = cJSON_IsTrue(item);
+    }
+    else if (cJSON_IsString(item) && item->valuestring != NULL)
+    {
+        *target = str_to_bool(item->valuestring);
+    }
+    else
+    {
+        return;
+    }
+    esp_err_t err = nvs_set_i32(handle, nvs_key, bool_to_int(*target));
+    if (err != ESP_OK)
+    {
+        ESP_LOGE(TAG, "NVS set bool %s failed (%s)", nvs_key, esp_err_to_name(err));
+        *ok = false;
     }
 }
 
 //-----------------------------------------------------------------------------
+esp_err_t save_settings_data_handler(httpd_req_t *req)
+{
+    if (req->content_len <= 0 || req->content_len > 2048)
+    {
+        return httpd_resp_send(req, "false", HTTPD_RESP_USE_STRLEN);
+    }
+
+    char *body = malloc(req->content_len + 1);
+    if (body == NULL)
+    {
+        return ESP_ERR_NO_MEM;
+    }
+
+    int received = 0;
+    while (received < req->content_len)
+    {
+        int ret = httpd_req_recv(req, body + received, req->content_len - received);
+        if (ret <= 0)
+        {
+            if (ret == HTTPD_SOCK_ERR_TIMEOUT)
+            {
+                continue;
+            }
+            free(body);
+            return httpd_resp_send(req, "false", HTTPD_RESP_USE_STRLEN);
+        }
+        received += ret;
+    }
+    body[received] = '\0';
+
+    cJSON *root = cJSON_Parse(body);
+    free(body);
+    if (!cJSON_IsObject(root))
+    {
+        cJSON_Delete(root);
+        return httpd_resp_send(req, "false", HTTPD_RESP_USE_STRLEN);
+    }
+
+    nvs_handle_t handle;
+    esp_err_t err = nvs_open(PARAM_NAMESPACE, NVS_READWRITE, &handle);
+    if (err != ESP_OK)
+    {
+        ESP_LOGE(TAG, "NVS open failed (%s)", esp_err_to_name(err));
+        cJSON_Delete(root);
+        return httpd_resp_send(req, "false", HTTPD_RESP_USE_STRLEN);
+    }
+
+    bool valid_query = true;
+    save_str_param(handle, root, "ssid", NULL, "ssid", &ssid, STR_PLAIN, &valid_query);
+    save_str_param(handle, root, "password", NULL, "passwd", &passwd, STR_PLAIN, &valid_query);
+    save_str_param(handle, root, "ent_username", NULL, "ent_username", &ent_username, STR_PLAIN, &valid_query);
+    save_str_param(handle, root, "ent_identity", "ent_password", "ent_identity", &ent_identity, STR_PLAIN, &valid_query);
+    save_str_param(handle, root, "apSsid", NULL, "ap_ssid", &ap_ssid, STR_PLAIN, &valid_query);
+    save_str_param(handle, root, "apPassword", NULL, "ap_passwd", &ap_passwd, STR_PLAIN, &valid_query);
+
+    save_str_param(handle, root, "staticIP", NULL, "static_ip", &static_ip, STR_IP_OPTIONAL, &valid_query);
+    save_str_param(handle, root, "subnetMask", NULL, "subnet_mask", &subnet_mask, STR_IP_OPTIONAL, &valid_query);
+    save_str_param(handle, root, "gateway", "gateWay", "gateway_addr", &gateway_addr, STR_IP_OPTIONAL, &valid_query);
+    save_str_param(handle, root, "apIP", NULL, "ap_ip", &ap_ip, STR_IP_REQUIRED, &valid_query);
+    save_str_param(handle, root, "dnsIP", NULL, "custom_dns_ip", &customDNSip, STR_IP_OPTIONAL, &valid_query);
+
+    save_str_param(handle, root, "adminUsername", NULL, "auth_username", &authUsername, STR_PLAIN, &valid_query);
+    save_str_param(handle, root, "adminPassword", NULL, "auth_password", &authPass, STR_PLAIN, &valid_query);
+    save_str_param(handle, root, "hostname", NULL, "hostname", &hostname, STR_PLAIN, &valid_query);
+    auth_info.username = authUsername;
+    auth_info.password = authPass;
+
+    save_int_param(handle, root, "maxLoginAttempts", "max_attempts", &max_login_attempts, &valid_query);
+    save_int_param(handle, root, "blockingTimeMin", "lockout_min", &lock_out_time_minutes, &valid_query);
+    save_int_param(handle, root, "watchdogSec", "watchdog_sec", &watchdog_sec, &valid_query);
+
+    save_bool_param(handle, root, "randMacAp", "randomize_mac", &IsRandomizeMacEnable, &valid_query);
+    save_bool_param(handle, root, "CustomDns", "custom_dns", &IsCustomDnsEnable, &valid_query);
+    save_bool_param(handle, root, "ledEnable", "led_enable", &IsLedEnable, &valid_query);
+    save_bool_param(handle, root, "webServer", "web_server", &IsWebServerEnable, &valid_query);
+    save_bool_param(handle, root, "darkMode", "dark_mode", &IsDarkModeEnable, &valid_query);
+    save_bool_param(handle, root, "macFilterEnable", "mac_Filter", &IsMacFilterEnable, &valid_query);
+    save_bool_param(handle, root, "apHidden", "ap_hidden", &IsApHidden, &valid_query);
+
+    const cJSON *mac_add = cJSON_GetObjectItemCaseSensitive(root, "add_mac_address");
+    if (cJSON_IsString(mac_add) && mac_add->valuestring != NULL)
+    {
+        store_mac_address_in_nvs(mac_add->valuestring);
+        refresh_mac_filter();
+    }
+
+    const cJSON *mac_rem = cJSON_GetObjectItemCaseSensitive(root, "remove_mac_address");
+    if (cJSON_IsString(mac_rem) && mac_rem->valuestring != NULL)
+    {
+        remove_mac_address_from_nvs(mac_rem->valuestring);
+        refresh_mac_filter();
+    }
+
+    const cJSON *flt_type = cJSON_GetObjectItemCaseSensitive(root, "filter_list_type");
+    if (cJSON_IsString(flt_type) && flt_type->valuestring != NULL)
+    {
+        IsAllowList = word_check(flt_type->valuestring, "Allow");
+        if (nvs_set_i32(handle, "Is_allow_list", bool_to_int(IsAllowList)) != ESP_OK)
+        {
+            valid_query = false;
+        }
+        refresh_mac_filter();
+    }
+
+    esp_err_t commit_err = valid_query ? nvs_commit(handle) : ESP_FAIL;
+    nvs_close(handle);
+    cJSON_Delete(root);
+    return httpd_resp_send(req, (valid_query && commit_err == ESP_OK) ? "true" : "false", HTTPD_RESP_USE_STRLEN);
+}
+
+//-----------------------------------------------------------------------------
+esp_err_t save_portmap_data_handler(httpd_req_t *req)
+{
+    size_t query_buf_len = httpd_req_get_url_query_len(req) + 1;
+    char *query_buf = malloc(query_buf_len);
+    if (query_buf == NULL)
+    {
+        return ESP_ERR_NO_MEM;
+    }
+
+    if (httpd_req_get_url_query_str(req, query_buf, query_buf_len) != ESP_OK)
+    {
+        free(query_buf);
+        return httpd_resp_send(req, "false", HTTPD_RESP_USE_STRLEN);
+    }
+
+    char action[16] = {0};
+    char proto_str[8] = {0};
+    char ext_port_str[16] = {0};
+    char int_ip_str[32] = {0};
+    char int_port_str[16] = {0};
+
+    httpd_query_key_value(query_buf, "action", action, sizeof(action));
+    httpd_query_key_value(query_buf, "proto", proto_str, sizeof(proto_str));
+    httpd_query_key_value(query_buf, "extPort", ext_port_str, sizeof(ext_port_str));
+    httpd_query_key_value(query_buf, "intIp", int_ip_str, sizeof(int_ip_str));
+    httpd_query_key_value(query_buf, "intPort", int_port_str, sizeof(int_port_str));
+    free(query_buf);
+
+    uint8_t proto;
+    if (strcasecmp(proto_str, "TCP") == 0)
+    {
+        proto = PROTO_TCP;
+    }
+    else if (strcasecmp(proto_str, "UDP") == 0)
+    {
+        proto = PROTO_UDP;
+    }
+    else
+    {
+        return httpd_resp_send(req, "false", HTTPD_RESP_USE_STRLEN);
+    }
+
+    int ext_port = atoi(ext_port_str);
+    if (ext_port < 1 || ext_port > 65535)
+    {
+        return httpd_resp_send(req, "false", HTTPD_RESP_USE_STRLEN);
+    }
+
+    esp_err_t err = ESP_FAIL;
+    if (strcmp(action, "add") == 0)
+    {
+        int int_port = atoi(int_port_str);
+        if (int_port >= 1 && int_port <= 65535 && is_valid_ip(int_ip_str))
+        {
+            err = add_portmap(proto, (uint16_t)ext_port, ipaddr_addr(int_ip_str), (uint16_t)int_port);
+        }
+    }
+    else if (strcmp(action, "del") == 0)
+    {
+        err = del_portmap(proto, (uint16_t)ext_port);
+    }
+
+    return httpd_resp_send(req, (err == ESP_OK) ? "true" : "false", HTTPD_RESP_USE_STRLEN);
+}
+
+//-----------------------------------------------------------------------------
+esp_err_t kick_client_data_handler(httpd_req_t *req)
+{
+    size_t query_buf_len = httpd_req_get_url_query_len(req) + 1;
+    char *query_buf = malloc(query_buf_len);
+    if (query_buf == NULL)
+    {
+        return ESP_ERR_NO_MEM;
+    }
+
+    esp_err_t err = ESP_FAIL;
+    if (httpd_req_get_url_query_str(req, query_buf, query_buf_len) == ESP_OK)
+    {
+        char mac_param[48] = {0};
+        if (httpd_query_key_value(query_buf, "mac", mac_param, sizeof(mac_param)) == ESP_OK)
+        {
+            char *mac = url_decode(mac_param);
+            if (mac != NULL)
+            {
+                err = kick_client_by_mac(mac);
+                free(mac);
+            }
+        }
+    }
+    free(query_buf);
+    return httpd_resp_send(req, (err == ESP_OK) ? "true" : "false", HTTPD_RESP_USE_STRLEN);
+}

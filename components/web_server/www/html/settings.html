@@ -1,195 +1,242 @@
----
-title: settings.title
-js: settings
-no-container: true
-layout: page
----
+<!DOCTYPE html>
+<html lang="en">
+<head>
+	<meta charset="UTF-8">
+	<title>Settings - ESP32-NAT Router +</title>
+	<meta name="viewport" content="width=device-width, initial-scale=1, user-scalable=0">
+	<link rel="stylesheet" href="./main.css">
+	<link rel="stylesheet" href="./dark.css" id="darkStyle">
+	<meta name="theme-color" content="#106CC8">
+</head>
+<body>
+	<nav id="nav">
+		<div class="main-header">
+			<div id="logo-img"></div><b style="color:#fff">ESP32</b>-NAT Router +
+		</div>
+		<div id="links">
+			<a href="./">Scan</a>
+			<a href="./settings" class="active">Settings</a>
+			<a href="./info">Info</a>
+			<a href="./logout" class="right">Logout</a>
+		</div>
+	</nav>
 
-<div id="settings" class="container">	
-	<div class="card-container">
-		<div class="settingsHeader">{% t settings.card-1.header %}</div>
-		<div class="card-small smaller">
-			<div class="row">
-				<div class="col-12">
-					<label for="darkMode" class="checkboxContainer">
-						{% t settings.card-1.toggle-1 %}
-						<input type="checkbox" name="darkMode" id="darkMode" value="false">
-						<label class="checkbox" for="darkMode"></label>
-					</label>
-				</div>
-				<div class="col-12">
-					<label for="useLed" class="checkboxContainer">{% t settings.card-1.toggle-2 %}
-						<input type="checkbox" name="useLed" id="useLed" value="false">
-						<label class="checkbox" for="useLed"></label>
-					</label>
-				</div>
-				<div class="col-12">
-					<label for="cache" class="checkboxContainer">{% t settings.card-1.toggle-3 %}
-						<input type="checkbox" name="webServer" id="webServer" value="false">
-						<label class="checkbox" for="webServer"> </label>
-					</label>
-				</div>
-				<div class="col-12">
-					<label for="cache" class="checkboxContainer">{% t settings.card-1.toggle-4 %}
-						<input type="checkbox" name="macFilter" id="macFilter" value="false">
-						<label class="checkbox" for="macFilter"> </label>
-					</label>
-				</div>
-			</div>
-		</div>
-	</div> 
-    
-	<div class="card-container">
-		<div class="settingsHeader">{% t settings.card-2.header %}</div>
-		<div class="card-small smaller">
-			<div class="row">
-				<div class="col-12">
-					<div class="input-container">
-						<input placeholder=" " id="adminUsername" type="text" required="" minlength="1" maxlength="32" autocorrect="off" autocapitalize="none" spellcheck="false">
-						<label for="adminUsername">{% t settings.card-2.field-1 %}</label>
-					</div>
-				</div>
-				<div class="col-12">
-					<div class="input-container">
-						<input placeholder=" " id="adminPassword" type="text" required="" minlength="8" maxlength="32" autocorrect="off" autocapitalize="none" spellcheck="false">
-						<label for="adminPassword">{% t settings.card-2.field-2 %}</label>
-					</div>
-				</div>
-				<div class="col-6">
-					<div class="input-container">
-						<input placeholder=" " id="maxLoginAttempts" type="number" required="" min="1" max="14">
-						<label for="maxLoginAttempts">{% t settings.card-2.field-3 %}</label>
-					</div>
-				</div>
-				<div class="col-6">
-					<div class="input-container">
-						<input placeholder=" " id="blockingTimeMin" type="number" required="" min="1" max="15">
-						<label for="blockingTimeMin">{% t settings.card-2.field-4 %}</label>
-					</div>
-				</div>
-		   </div>
-	   </div>
-	</div>
+	<div id="notification"></div>
+	<div id="spinner-container"></div>
 
-	<div class="card-container">
-		<div class="settingsHeader">{% t settings.card-3.header %}</div>
-		<div class="card-small smaller">
-			<div class="row">
-				<div class="col-12">
-					<div class="input-container">
-						<input placeholder=" " id="apSsid" type="text" required="" minlength="1" maxlength="32" autocorrect="off" autocapitalize="none" spellcheck="false">
-						<label for="apSsid">{% t global.ssid %}</label>
-					</div>
-				</div>
-				<div class="col-12">
-					<div class="input-container">
-						<input placeholder=" " id="apPassword" type="text" required="" minlength="8" maxlength="32" autocorrect="off" autocapitalize="none" spellcheck="false">
-						<label for="apPassword">{% t global.password %}</label>
-					</div>
-				</div>
-			</div>
-		</div>
-	</div>
+	<script>
+		/(^|;)\s*minimal=/.test(document.cookie) && (document.body.id = "minimal");
+	</script>
 
-	<div class="card-container">
-		<div class="settingsHeader">{% t settings.card-4.header %}</div>
-		<div class="card-small smaller">
-			<div class="row">
-					<div class="col-12">
-						<div class="input-container">
-							<input placeholder=" " id="ssid" type="text" required="" minlength="1" maxlength="32" autocorrect="off" autocapitalize="none" spellcheck="false">
-							<label for="ssid">{% t global.ssid %}</label>
+	<div class="main-wrap">
+		<div id="settings" class="container">
+			<div class="card-container">
+				<div class="settingsHeader">Customization</div>
+				<div class="card-small smaller">
+					<div class="row">
+						<div class="col-12">
+							<label for="darkMode" class="checkboxContainer">
+								Enable dark mode
+								<input type="checkbox" name="darkMode" id="darkMode" value="false">
+								<label class="checkbox" for="darkMode"></label>
+							</label>
+						</div>
+						<div class="col-12">
+							<label for="useLed" class="checkboxContainer">Enable LED indicator
+								<input type="checkbox" name="useLed" id="useLed" value="false">
+								<label class="checkbox" for="useLed"></label>
+							</label>
+						</div>
+						<div class="col-12">
+							<label for="webServer" class="checkboxContainer">Enable Web server
+								<input type="checkbox" name="webServer" id="webServer" value="false">
+								<label class="checkbox" for="webServer"></label>
+							</label>
+						</div>
+						<div class="col-12">
+							<label for="macFilter" class="checkboxContainer">Enable MAC filter
+								<input type="checkbox" name="macFilter" id="macFilter" value="false">
+								<label class="checkbox" for="macFilter"></label>
+							</label>
 						</div>
 					</div>
-					<div class="col-12">
-						<div class="input-container">
-							<input placeholder=" " id="password" type="text" required="" minlength="8" maxlength="32" autocorrect="off" autocapitalize="none" spellcheck="false">
-							<label for="password">{% t global.password %}</label>
-						</div>
-					</div>
-					<div class="col-12">
-						<div class="input-container">
-							<input placeholder=" " id="enterprise_username" type="text" required="" minlength="0" maxlength="32" autocorrect="off" autocapitalize="none" spellcheck="false">
-							<label for="enterprise_username">{% t settings.card-4.field-1 %}</label>
-						</div>
-					</div>
-					<div class="col-12">
-						<div class="input-container">
-							<input placeholder=" " id="enterprise_identity" type="text" required="" minlength="0" maxlength="32" autocorrect="off" autocapitalize="none" spellcheck="false">
-							<label for="enterprise_identity">{% t settings.card-4.field-2 %}</label>
-						</div>
-					</div>
-	  	       </div>
-           </div>
-        </div>
-	
-	
-	<div class="card-container">
-		<div class="settingsHeader">{% t settings.card-5.header %}</div>
-		<div class="card-small smaller">
-			<div class="row">
-					<div class="col-12">
-						<div class="input-container">
-							<input placeholder=" " id="staticIP" type="text" required="" minlength="0" maxlength="16" autocorrect="off" autocapitalize="none" spellcheck="false">
-							<label for="staticIP">{% t settings.card-5.field-1 %}</label>
-						</div>
-					</div>
-					<div class="col-12">
-						<div class="input-container">
-							<input placeholder=" " id="subnetMask" type="text" required="" minlength="0" maxlength="16" autocorrect="off" autocapitalize="none" spellcheck="false">
-							<label for="subnetMask">{% t settings.card-5.field-2 %}</label>
-						</div>
-					</div>
-					<div class="col-12">
-						<div class="input-container">
-							<input placeholder=" " id="gateway" type="text" required="" minlength="0" maxlength="16" autocorrect="off" autocapitalize="none" spellcheck="false">
-							<label for="gateway">{% t settings.card-5.field-3 %}</label>
-						</div>
-					</div>
-			</div>
-		</div>
-	</div>
-	     
-	<div class="card-container">
-		<div class="settingsHeader">{% t settings.card-6.header %}</div>
-		<div class="card-small smaller">
-			<div class="row">
-				<div class="col-12">
-					<div class="input-container" >
-						<input placeholder=" " id="apIP" type="text" required="" minLength="1" maxLength="16" autocorrect="off" autocapitalize="none" spellcheck="false" value="">
-						<label for="apIP" >{% t settings.card-6.field-1 %}</label>
-					</div>
-				</div>
-				<div class="col-12">
-					<div class="input-container" id="dnsIpContainer" >
-						<input placeholder=" " id="dnsIp" type="text" required="" minLength="1" maxLength="16" autocorrect="off" autocapitalize="none" spellcheck="false" value="">
-						<label for="dnsIp" >{% t settings.card-6.field-2 %}</label>
-					</div>
-				</div>
-				<div class="col-12">
-					<label for="CustomDns" class="customDns">{% t settings.card-6.toggle-1 %}
-						<input type="checkbox" name="CustomDns" id="CustomDns" value="false">
-						<label class="checkbox" for="CustomDns"></label>
-					</label>
-				</div>
-				<div class="col-12">
-					<div class="input-container" id="macContainer" style="pointer-events:none;">
-						<input placeholder="" id="macAp" type="text" required="" minLength="1" maxLength="17" autocorrect="off" autocapitalize="none" spellcheck="false">
-						<label for="macApa" >{% t settings.card-6.field-3 %}</label>
-					</div>
-				</div>
-				<div class="col-12">
-					<label for="randMacAp" class="checkboxContainer">{% t settings.card-6.toggle-2 %}
-						<input type="checkbox" name="randMacAp" id="randMacAp" value="false">
-						<label class="checkbox" for="randMacAp"></label>
-					</label>
 				</div>
 			</div>
+
+			<div class="card-container">
+				<div class="settingsHeader">Admin Settings</div>
+				<div class="card-small smaller">
+					<div class="row">
+						<div class="col-12">
+							<div class="input-container">
+								<input placeholder=" " id="adminUsername" type="text" required="" minlength="1" maxlength="32" autocorrect="off" autocapitalize="none" spellcheck="false">
+								<label for="adminUsername">Username</label>
+							</div>
+						</div>
+						<div class="col-12">
+							<div class="input-container">
+								<input placeholder=" " id="adminPassword" type="text" required="" minlength="8" maxlength="32" autocorrect="off" autocapitalize="none" spellcheck="false">
+								<label for="adminPassword">Password</label>
+							</div>
+						</div>
+						<div class="col-6">
+							<div class="input-container">
+								<input placeholder=" " id="maxLoginAttempts" type="number" required="" min="1" max="14">
+								<label for="maxLoginAttempts">Login failed attempts</label>
+							</div>
+						</div>
+						<div class="col-6">
+							<div class="input-container">
+								<input placeholder=" " id="blockingTimeMin" type="number" required="" min="1" max="15">
+								<label for="blockingTimeMin">Lock-out period (minutes)</label>
+							</div>
+						</div>
+					</div>
+				</div>
+			</div>
+
+			<div class="card-container">
+				<div class="settingsHeader">AP Settings</div>
+				<div class="card-small smaller">
+					<div class="row">
+						<div class="col-12">
+							<div class="input-container">
+								<input placeholder=" " id="apSsid" type="text" required="" minlength="1" maxlength="32" autocorrect="off" autocapitalize="none" spellcheck="false">
+								<label for="apSsid">SSID</label>
+							</div>
+						</div>
+						<div class="col-12">
+							<div class="input-container">
+								<input placeholder=" " id="apPassword" type="text" required="" minlength="8" maxlength="63" autocorrect="off" autocapitalize="none" spellcheck="false">
+								<label for="apPassword">Password</label>
+							</div>
+						</div>
+						<div class="col-12">
+							<label for="apHidden" class="checkboxContainer">Hide AP SSID
+								<input type="checkbox" name="apHidden" id="apHidden" value="false">
+								<label class="checkbox" for="apHidden"></label>
+							</label>
+						</div>
+					</div>
+				</div>
+			</div>
+
+			<div class="card-container">
+				<div class="settingsHeader">STA Settings <br>(<i>WPA2 Enterprise: Leave it blank for regular</i>)</div>
+				<div class="card-small smaller">
+					<div class="row">
+						<div class="col-12">
+							<div class="input-container">
+								<input placeholder=" " id="ssid" type="text" required="" minlength="1" maxlength="32" autocorrect="off" autocapitalize="none" spellcheck="false">
+								<label for="ssid">SSID</label>
+							</div>
+						</div>
+						<div class="col-12">
+							<div class="input-container">
+								<input placeholder=" " id="password" type="text" required="" minlength="8" maxlength="63" autocorrect="off" autocapitalize="none" spellcheck="false">
+								<label for="password">Password</label>
+							</div>
+						</div>
+						<div class="col-12">
+							<div class="input-container">
+								<input placeholder=" " id="enterprise_username" type="text" required="" minlength="0" maxlength="32" autocorrect="off" autocapitalize="none" spellcheck="false">
+								<label for="enterprise_username">Enterprise Username</label>
+							</div>
+						</div>
+						<div class="col-12">
+							<div class="input-container">
+								<input placeholder=" " id="enterprise_identity" type="text" required="" minlength="0" maxlength="32" autocorrect="off" autocapitalize="none" spellcheck="false">
+								<label for="enterprise_identity">Enterprise Identity</label>
+							</div>
+						</div>
+					</div>
+				</div>
+			</div>
+
+			<div class="card-container">
+				<div class="settingsHeader">Static Settings</div>
+				<div class="card-small smaller">
+					<div class="row">
+						<div class="col-12">
+							<div class="input-container">
+								<input placeholder=" " id="staticIP" type="text" required="" minlength="0" maxlength="16" autocorrect="off" autocapitalize="none" spellcheck="false">
+								<label for="staticIP">Static IP</label>
+							</div>
+						</div>
+						<div class="col-12">
+							<div class="input-container">
+								<input placeholder=" " id="subnetMask" type="text" required="" minlength="0" maxlength="16" autocorrect="off" autocapitalize="none" spellcheck="false">
+								<label for="subnetMask">Subnet Mask</label>
+							</div>
+						</div>
+						<div class="col-12">
+							<div class="input-container">
+								<input placeholder=" " id="gateway" type="text" required="" minlength="0" maxlength="16" autocorrect="off" autocapitalize="none" spellcheck="false">
+								<label for="gateway">Gateway</label>
+							</div>
+						</div>
+					</div>
+				</div>
+			</div>
+
+			<div class="card-container">
+				<div class="settingsHeader">Advance Settings</div>
+				<div class="card-small smaller">
+					<div class="row">
+						<div class="col-12">
+							<div class="input-container">
+								<input placeholder=" " id="apIP" type="text" required="" minLength="1" maxLength="16" autocorrect="off" autocapitalize="none" spellcheck="false" value="">
+								<label for="apIP">AP IP</label>
+							</div>
+						</div>
+						<div class="col-12">
+							<div class="input-container" id="dnsIpContainer">
+								<input placeholder=" " id="dnsIp" type="text" required="" minLength="1" maxLength="16" autocorrect="off" autocapitalize="none" spellcheck="false" value="">
+								<label for="dnsIp">DNS IP</label>
+							</div>
+						</div>
+						<div class="col-12">
+							<label for="CustomDns" class="checkboxContainer">Enable custom DNS
+								<input type="checkbox" name="CustomDns" id="CustomDns" value="false">
+								<label class="checkbox" for="CustomDns"></label>
+							</label>
+						</div>
+						<div class="col-12">
+							<div class="input-container" id="macContainer" style="pointer-events:none;">
+								<input placeholder="" id="macAp" type="text" required="" minLength="1" maxLength="17" autocorrect="off" autocapitalize="none" spellcheck="false">
+								<label for="macAp">MAC address</label>
+							</div>
+						</div>
+						<div class="col-12">
+							<label for="randMacAp" class="checkboxContainer">Random MAC address
+								<input type="checkbox" name="randMacAp" id="randMacAp" value="false">
+								<label class="checkbox" for="randMacAp"></label>
+							</label>
+						</div>
+						<div class="col-6">
+							<div class="input-container">
+								<input placeholder=" " id="hostname" type="text" required="" minlength="0" maxlength="32" autocorrect="off" autocapitalize="none" spellcheck="false">
+								<label for="hostname">Hostname</label>
+							</div>
+						</div>
+						<div class="col-6">
+							<div class="input-container">
+								<input placeholder=" " id="watchdogSec" type="number" required="" min="0" max="86400">
+								<label for="watchdogSec">Watchdog (s, 0=off)</label>
+							</div>
+						</div>
+					</div>
+				</div>
+			</div>
+
+			<div class="card-container dual">
+				<button onclick="resetSettings()" class="redBtn" type="button">Reset</button>
+				<button class="button-primary right" onclick="saveSettings()" type="button">Save</button>
+			</div>
 		</div>
+		<footer></footer>
+		<script src="./js/functions.js"></script>
+		<script src="./js/settings.js"></script>
 	</div>
-	
-	<div class="card-container dual">
-		<button onclick="resetSettings()" class="redBtn" type="button">{% t global.reset %}</button>
-		<button class="button-primary right" onclick="saveSettings()" type="button">{% t global.save %}</button>
-	</div>
-</div>
+</body>
+</html>

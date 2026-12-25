@@ -1,6 +1,4 @@
----
----
-var version="1.2.0",
+var version="2.0.0",
 	sL = getE('spinner-container'),
 	notification = getE("notification"),
 	themeColor = getComputedStyle(document.body),
@@ -69,39 +67,39 @@ function log(one, two, three) {
 
 
 function checkConnection() {
-	setTimeout(function () { getResponse('{% if jekyll.environment == "development" %}ClientScanTime.json{% else %}data/ClientScanTime.json{% endif %}', function (responseText) { window.location.reload(); notify("{% t errors.S2 %}",2000) }, function () { notify("{% t errors.E11 %} (E11)"); checkConnection() }, 2000) }, 1300);
+	setTimeout(function () { getResponse('data/ClientScanTime.json', function (responseText) { window.location.reload(); notify("Wi-Fi network Connected",2000) }, function () { notify("Reconnect and reload this page (E11)"); checkConnection() }, 2000) }, 1300);
 }
 
 function autoReload() {
-	setTimeout(function () { getResponse('{% if jekyll.environment == "development" %}ClientScanTime.json{% else %}data/ClientScanTime.json{% endif %}', function (responseText) { window.location.reload();  notify("{% t errors.S3 %}",2000) }, function () { autoReload() }) }, 3000);
+	setTimeout(function () { getResponse('data/ClientScanTime.json', function (responseText) { window.location.reload();  notify("Wi-Fi network Connected Reloading....",2000) }, function () { autoReload() }) }, 3000);
 }
 
 function restart(noIndication) {
 	if (noIndication == true) {
 		showLoading();
-		getResponse('{% if jekyll.environment == "development" %}restart.json{% else %}data/restart.json{% endif %}', function (responseText) {
+		getResponse('data/restart.json', function (responseText) {
 			if (responseText == "true") {
-				notify("{% t errors.E12 %} (E12)", 2000);
+				notify("Reconnect to Wi-Fi network (E12)", 2000);
 				autoReload();
 				showLoading("hide");
 			}
 		}, function () {
-			notify("{% t errors.E13 %} (E13)");
+			notify("Failed to restart Router! (E13)");
 			showLoading("hide");
 		});
 	} else {
-		if (confirm("{% t errors.S1 %}") == true) {
+		if (confirm("Are you sure you want to reboot?") == true) {
 			vibrate();
 			sL.className = "";
 			showLoading();
 			autoReload();
-			getResponse('{% if jekyll.environment == "development" %}restart.json{% else %}data/restart.json{% endif %}', function (responseText) {
+			getResponse('data/restart.json', function (responseText) {
 				if (responseText == "true") {
-					notify("{% t errors.E12 %} (E12)", 2000);
+					notify("Reconnect to Wi-Fi network (E12)", 2000);
 					showLoading();
 				}
 			}, function () {
-				notify("{% t errors.E13 %} (E13)");
+				notify("Failed to restart Router! (E13)");
 				showLoading("hide");
 			});
 		}
@@ -120,7 +118,6 @@ function escapeHTML(str) {
 		.replace(/\"/g, '&quot;')
 		.replace(/\'/g, '&#39;')
 		.replace(/\//g, '&#x2F;')
-		.replace(/\+/g, '%2b')
 }
 
 function showLoading(state) {
@@ -131,14 +128,14 @@ function showLoading(state) {
 	}
 }
 
-function getResponse(adr, callback, timeoutCallback, timeout, method) {
+function getResponse(adr, callback, timeoutCallback, timeout, method, body) {
 	log('FETCH     ~ ', adr, "default")
 	if (timeoutCallback == null) {
 		timeoutCallback = function () {
-			getResponse('{% if jekyll.environment == "development" %}ClientScanTime.json{% else %}data/ClientScanTime.json{% endif %}', function () {
-				notify("{% t errors.E14 %} (E14)");
+			getResponse('data/ClientScanTime.json', function () {
+				notify("Didn't receive a response! (E14)");
 			}, function () {
-				notify("{% t errors.E15 %} (E15)");
+				notify("Reconnect and reload this page (E15)");
 				autoReload();
 			})
 		};
@@ -150,11 +147,18 @@ function getResponse(adr, callback, timeoutCallback, timeout, method) {
 		if (xmlhttp.readyState == 4) {
 			if (xmlhttp.status == 200) {
 				if (typeof callback !== 'undefined') callback(xmlhttp.responseText);
+			} else if (xmlhttp.status == 401 || xmlhttp.status == 403) {
+				window.location.href = "/login";
 			} else timeoutCallback();
 		}
 	};
 	xmlhttp.open(method, adr, true);
-	xmlhttp.send();
+	if (body != null) {
+		xmlhttp.setRequestHeader("Content-Type", "application/json");
+		xmlhttp.send(body);
+	} else {
+		xmlhttp.send();
+	}
 	xmlhttp.timeout = timeout;
 	xmlhttp.ontimeout = timeoutCallback;
 }
@@ -203,7 +207,7 @@ link.href = 'data:image/png;base64,iVBORw0KGgoAAAANSUhEUgAAABAAAAAQCAMAAAAoLQ9TA
 document.getElementsByTagName('head')[0].appendChild(link);
 
 /* Dynamically add footer */
-document.getElementsByTagName("footer")[0].innerHTML = "<div class=footer><ul><li><b>ESP32-NAT Router + </b> &copy; 2023</a><li><a href=https://github.com/gjroots/esp32_nat_router_plus target=blank_>GitHub</a> </ul></div><a href=https://github.com/gjroots/ target=blank_ class=sub-section-attribution>{% t global.footer %}{% if site.translations[site.lang].translation.name %}, {{site.translations[site.lang].global.translated-by | replace_first: '$$', site.translations[site.lang].translation.name }}.{% endif %}</a>";
+document.getElementsByTagName("footer")[0].innerHTML = "<div class=footer><ul><li><b>ESP32-NAT Router + </b> &copy; 2023</a><li><a href=https://github.com/gjroots/esp32_nat_router_plus target=blank_>GitHub</a> </ul></div><a href=https://github.com/gjroots/ target=blank_ class=sub-section-attribution>Designed by Jaya Satish - @gjroots</a>";
 
 /* Dynamically add spinner */
 getE("spinner-container").innerHTML = "<svg class=spinner viewBox='0 0 66 66'><circle class=path cx=33 cy=33 fill=none r=30 stroke-linecap=round stroke-width=6></circle></svg> <svg class=success-svg viewBox='0 0 1000 1000'><path d=M908.3,132.5L336.7,704.2l-245-245L10,540.8l326.7,326.7l81.7-81.7L990,214.2L908.3,132.5z /></svg> <svg class=failed-svg viewBox='0 0 19 19'><line stroke-width=2 x1=1 x2=18 y1=1 y2=18></line><line stroke-width=2 x1=18 x2=1 y1=1 y2=18></line></svg>"
@@ -215,7 +219,7 @@ getE("logo-img").innerHTML = svgLogo;
 
 
 /* Dynamically add reboot button */
-document.body.insertAdjacentHTML('afterbegin', '<div class="reboot-container"><div class=reboot-inner><svg onclick="restart()" class=reboot viewBox="0 0 24 24"><path d="M17.65,6.35C16.2,4.9 14.21,4 12,4A8,8 0 0,0 4,12A8,8 0 0,0 12,20C15.73,20 18.84,17.45 19.73,14H17.65C16.83,16.33 14.61,18 12,18A6,6 0 0,1 6,12A6,6 0 0,1 12,6C13.66,6 15.14,6.69 16.22,7.78L13,11H20V4L17.65,6.35Z"/></svg></div><span class="tooltip">{% t global.reboot %}</span></div>');
+document.body.insertAdjacentHTML('afterbegin', '<div class="reboot-container"><div class=reboot-inner><svg onclick="restart()" class=reboot viewBox="0 0 24 24"><path d="M17.65,6.35C16.2,4.9 14.21,4 12,4A8,8 0 0,0 4,12A8,8 0 0,0 12,20C15.73,20 18.84,17.45 19.73,14H17.65C16.83,16.33 14.61,18 12,18A6,6 0 0,1 6,12A6,6 0 0,1 12,6C13.66,6 15.14,6.69 16.22,7.78L13,11H20V4L17.65,6.35Z"/></svg></div><span class="tooltip">Reboot</span></div>');
 
 /* Compressed Material design WiFi icons generator
  * AUTHOR: SAM DENTY         github.com/samdenty99

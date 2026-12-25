@@ -9,6 +9,7 @@
 #include <string.h>
 #include <esp_log.h>
 #include <cJSON.h>
+#include <lwip/inet.h>
 
 #include "get_data_handler.h"
 #include "router_globals.h"
@@ -16,6 +17,7 @@
 #include "auth_handler.h"
 #include "initialization.h"
 #include "wifi_handler.h"
+#include "router_handler.h"
 
 #define MAX_CLIENTS 10
 
@@ -35,6 +37,7 @@ esp_err_t get_settings_data_handler(httpd_req_t *req)
     cJSON_AddStringToObject(root, "entIdentity", ent_identity);
     cJSON_AddStringToObject(root, "apSsid", ap_ssid);
     cJSON_AddStringToObject(root, "apPassword", ap_passwd);
+    cJSON_AddBoolToObject(root, "apHidden", IsApHidden);
 
     cJSON_AddStringToObject(root, "apIP", ap_ip);
 
@@ -53,14 +56,16 @@ esp_err_t get_settings_data_handler(httpd_req_t *req)
     cJSON_AddBoolToObject(root, "macFilterEnabled", IsMacFilterEnable);
     cJSON_AddStringToObject(root, "authUsername", authUsername);
     cJSON_AddStringToObject(root, "authPassword", authPass);
+    cJSON_AddStringToObject(root, "hostname", hostname);
+    cJSON_AddNumberToObject(root, "watchdogSec", watchdog_sec);
     cJSON_AddNumberToObject(root, "maxLoginAttempts", max_login_attempts);
     cJSON_AddNumberToObject(root, "blockingTimeMin", lock_out_time_minutes);
     char *my_json_string = cJSON_Print(root);
 
     httpd_resp_set_type(req, "application/json");
     httpd_resp_send(req, my_json_string, HTTPD_RESP_USE_STRLEN);
-    // ESP_LOGI(TAG, "Requesting settings Data");
 
+    cJSON_free(my_json_string);
     cJSON_Delete(root);
     return ESP_OK;
 }
@@ -89,5 +94,33 @@ esp_err_t get_info_data_handler(httpd_req_t *req)
     httpd_resp_send(req, info_result, HTTPD_RESP_USE_STRLEN);
     // ESP_LOGI(TAG, "Requesting Info Data");
     free(info_result);
+    return ESP_OK;
+}
+
+//-----------------------------------------------------------------------------
+esp_err_t get_portmap_data_handler(httpd_req_t *req)
+{
+    cJSON *root = cJSON_CreateObject();
+    cJSON *rules = cJSON_AddArrayToObject(root, "rules");
+
+    for (int i = 0; i < IP_PORTMAP_MAX; i++)
+    {
+        if (portmap_tab[i].valid)
+        {
+            cJSON *rule = cJSON_CreateObject();
+            struct in_addr addr = { .s_addr = portmap_tab[i].daddr };
+            cJSON_AddStringToObject(rule, "proto", portmap_tab[i].proto == PROTO_TCP ? "TCP" : "UDP");
+            cJSON_AddNumberToObject(rule, "extPort", portmap_tab[i].mport);
+            cJSON_AddStringToObject(rule, "intIp", inet_ntoa(addr));
+            cJSON_AddNumberToObject(rule, "intPort", portmap_tab[i].dport);
+            cJSON_AddItemToArray(rules, rule);
+        }
+    }
+
+    char *json_str = cJSON_Print(root);
+    httpd_resp_set_type(req, "application/json");
+    httpd_resp_send(req, json_str, HTTPD_RESP_USE_STRLEN);
+    cJSON_free(json_str);
+    cJSON_Delete(root);
     return ESP_OK;
 }

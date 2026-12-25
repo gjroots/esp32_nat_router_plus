@@ -1,11 +1,10 @@
----
----
 var ssid = getE('ssid'),
 	password = getE('password'),
 	ent_username = getE('enterprise_username'),
 	ent_identity = getE('enterprise_identity'),
 	apSsid = getE('apSsid'),
 	apPassword = getE('apPassword'),
+	apHidden = getE('apHidden'),
 	macAp = getE('macAp'),
 	randMacAp = getE('randMacAp'),
 	staticIP = getE('staticIP'),
@@ -25,6 +24,8 @@ var ssid = getE('ssid'),
 	adminPassword = getE('adminPassword'),
 	maxLoginAttempts = getE('maxLoginAttempts'),
 	blockingTimeMin = getE('blockingTimeMin'),
+	hostnameInput = getE('hostname'),
+	watchdogSecInput = getE('watchdogSec'),
 	res = '',
 	checkboxChanges,
 	inputChanges;
@@ -35,12 +36,12 @@ randMacAp.addEventListener("change", switchMAC, false);
 CustomDns.addEventListener("change", dns_Ip, false);
 
 function getData() {
-	getResponse('{% if jekyll.environment == "development" %}settings.json{% else %}data/settings.json{% endif %}', function (responseText) {
+	getResponse('data/settings.json', function (responseText) {
 		// try {
 		// 	res = JSON.parse(responseText);
 		// } catch (e) {
 		// 	fadeIn();
-		// 	notify("{% t settings.messages.E2 %} (E2)");
+		// 	notify("ERROR: Failed to load settings.json (E2)");
 		// 	return;
 		// }
 		try {
@@ -50,7 +51,7 @@ function getData() {
 			log("INVALID   ~ ", responseText, false)
 			console.error(err)
 			fadeIn();
-			notify("{% t settings.messages.E2 %} (E2)");
+			notify("ERROR: Failed to load settings.json (E2)");
 			return
 		}
 		ssid.value = res.ssid;
@@ -59,6 +60,7 @@ function getData() {
 		ent_identity.value = res.entIdentity;
 		apSsid.value = res.apSsid;
 		apPassword.value = res.apPassword;
+		apHidden.checked = !!res.apHidden;
 		staticIP.value = res.staticIP;
 		subnetMask.value = res.subnetMask;
 		gateway.value = res.gateWay;
@@ -75,44 +77,49 @@ function getData() {
 		adminPassword.value = res.authPassword
 		maxLoginAttempts.value = res.maxLoginAttempts
 		blockingTimeMin.value = res.blockingTimeMin
+		hostnameInput.value = res.hostname || '';
+		watchdogSecInput.value = (typeof res.watchdogSec !== 'undefined') ? res.watchdogSec : 0;
 		switchMAC();
 		dns_Ip();
 		// nextDNS();
 		fadeIn();
 	}, function () {
-		notify("{% t settings.messages.E4 %}  (E4)");
+		notify("ERROR: Reset the settings  (E4)");
 		fadeIn();
 	});
 }
 
 function saveSettings() {
 	showLoading();
-	var url = '{% if jekyll.environment == "development" %}settingsSave.json{% else %}data/settingsSave.json{% endif %}';
-	url += "?ssid=" + encodeURI(ssid.value);
-	url += "&password=" + encodeURI(password.value);
-	url += "&ent_username=" + encodeURI(ent_username.value);
-	url += "&ent_password=" + encodeURI(ent_identity.value);
-	url += "&apSsid=" + encodeURI(apSsid.value);
-	url += "&apPassword=" + encodeURI(apPassword.value);
-	url += "&staticIP=" + staticIP.value;
-	url += "&subnetMask=" + subnetMask.value;
-	url += "&gateway=" + gateway.value;
-	url += "&apIP=" + apIP.value;
-	url += "&macAp=" + macAp.value;
-	url += "&dnsIP=" + dnsIp.value;
-	url += "&adminUsername=" + encodeURI(adminUsername.value);
-	url += "&adminPassword=" + encodeURI(adminPassword.value);
-	url += "&maxLoginAttempts=" + maxLoginAttempts.value;
-	url += "&blockingTimeMin=" + blockingTimeMin.value;
-	url += "&ledEnable=" + ledEnable.checked;
-	url += "&randMacAp=" + randMacAp.checked;
-	url += "&CustomDns=" + CustomDns.checked;
-	url += "&darkMode=" + darkMode.checked;
-	url += "&webServer=" + webServer.checked;
-	url += "&macFilterEnable=" + macFilter.checked;
+	var payload = {
+		ssid: ssid.value,
+		password: password.value,
+		ent_username: ent_username.value,
+		ent_identity: ent_identity.value,
+		apSsid: apSsid.value,
+		apPassword: apPassword.value,
+		apHidden: apHidden.checked,
+		staticIP: staticIP.value,
+		subnetMask: subnetMask.value,
+		gateway: gateway.value,
+		apIP: apIP.value,
+		macAp: macAp.value,
+		dnsIP: dnsIP.value,
+		adminUsername: adminUsername.value,
+		adminPassword: adminPassword.value,
+		maxLoginAttempts: parseInt(maxLoginAttempts.value, 10) || 5,
+		blockingTimeMin: parseInt(blockingTimeMin.value, 10) || 1,
+		hostname: hostnameInput.value,
+		watchdogSec: parseInt(watchdogSecInput.value, 10) || 0,
+		ledEnable: ledEnable.checked,
+		randMacAp: randMacAp.checked,
+		CustomDns: CustomDns.checked,
+		darkMode: darkMode.checked,
+		webServer: webServer.checked,
+		macFilterEnable: macFilter.checked
+	};
 
-
-	getResponse(url, function (responseText) {
+	getResponse('data/settingsSave.json', function (responseText) {
 		if (responseText == "true") {
 			getData();
 			indicate(true);
@@ -123,10 +130,10 @@ function saveSettings() {
 			checkboxChanges = false;
 		} else {
 			indicate(false);
-			notify("{% t settings.messages.E0 %} (E0)", 2000);
+			notify("Failed to save settings! (E0)", 2000);
 		}
 	}, function () {
-		getResponse('{% if jekyll.environment == "development" %}settings.json{% else %}data/settings.json{% endif %}', function (responseText) {
+		getResponse('data/settings.json', function (responseText) {
 			getData();
 			indicate(true);
 			var uniqueKey = new Date();
@@ -136,25 +143,25 @@ function saveSettings() {
 			checkboxChanges = false;
 		}, function () {
 			indicate(false);
-			notify("{% t settings.messages.E3 %} (E3)");
+			notify("ERROR: Failed to save settings! (E3)");
 		});
-	},null,"POST");
+	}, null, "POST", JSON.stringify(payload));
 }
 
 function resetSettings() {
-	if (confirm("{% t settings.strings.A %}") == true) {
+	if (confirm("Are you sure reset to default settings?") == true) {
 		showLoading();
-		getResponse('{% if jekyll.environment == "development" %}settingsReset.json{% else %}data/settingsReset.json{% endif %}', function (responseText) {
+		getResponse('data/settingsReset.json', function (responseText) {
 			if (responseText == "true") {
 				getData();
 				indicate(true);
 				restart(true);
 			} else {
-				notify("{% t settings.messages.E1 %} (E1)", 2500);
+				notify("Failed to reset settings! (E1)", 2500);
 				indicate(false);
 			}
 		}, function () {
-			notify("{% t settings.messages.E4 %} (E4)");
+			notify("ERROR: Reset the settings (E4)");
 			indicate(false);
 		});
 	}
@@ -190,7 +197,7 @@ form.addEventListener("change", function () {
 
 window.addEventListener("beforeunload", function (e) {
 	if (inputChanges || checkboxChanges) {
-		var confirmationMessage = '{% t settings.strings.B %}';
+		var confirmationMessage = 'All changes will be lost!';
 		(e || window.event).returnValue = confirmationMessage;
 		return confirmationMessage;
 	}

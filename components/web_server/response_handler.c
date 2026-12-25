@@ -31,6 +31,7 @@ static const char *TAG = "components/url_requesr_handler";
 BINARY_SYMBOL(index_html_gz);
 BINARY_SYMBOL(settings_html_gz);
 BINARY_SYMBOL(info_html_gz);
+BINARY_SYMBOL(login_html_gz);
 BINARY_SYMBOL(error_404_html_gz);
 
 BINARY_SYMBOL(main_css_gz);
@@ -41,7 +42,6 @@ BINARY_SYMBOL(scan_js_gz);
 BINARY_SYMBOL(info_js_gz);
 BINARY_SYMBOL(settings_js_gz);
 BINARY_SYMBOL(functions_js_gz);
-BINARY_SYMBOL(info_js_gz);
 
 /************* returns subsequent Response pages***************/
 typedef struct
@@ -56,6 +56,7 @@ url_handler_t handlers[] = {
     {SCAN_PAGE_ID, "text/html", (const uint8_t *)index_html_gz_start, (const uint8_t *)index_html_gz_end},
     {SETTINGS_PAGE_ID, "text/html", (const uint8_t *)settings_html_gz_start, (const uint8_t *)settings_html_gz_end},
     {INFO_PAGE_ID, "text/html", (const uint8_t *)info_html_gz_start, (const uint8_t *)info_html_gz_end},
+    {LOGIN_PAGE_ID, "text/html", (const uint8_t *)login_html_gz_start, (const uint8_t *)login_html_gz_end},
     {ERR_404_PAGE_ID, "text/html", (const uint8_t *)error_404_html_gz_start, (const uint8_t *)error_404_html_gz_end},
     {MAIN_CSS_ID, "text/css", (const uint8_t *)main_css_gz_start, (const uint8_t *)main_css_gz_end},
     {DARK_CSS_ID, "text/css", (const uint8_t *)dark_css_gz_start, (const uint8_t *)dark_css_gz_end},
@@ -80,6 +81,7 @@ esp_err_t ICACHE_FLASH_ATTR common_page_response_handler(httpd_req_t *req, int r
             }
 
             const size_t handler_size = handlers[i].end - handlers[i].start;
+            httpd_resp_set_type(req, handlers[i].type);
             httpd_resp_set_hdr(req, "Content-Encoding", "gzip");
             return httpd_resp_send(req, (const char *)handlers[i].start, handler_size);
         }
@@ -143,6 +145,18 @@ esp_err_t common_data_request(httpd_req_t *req)
     else if (strcmp(req->uri, "/data/sysinfo.json") == 0)
     {
         return get_info_data_handler(req);
+    }
+    else if (strcmp(req->uri, "/data/portmap.json") == 0)
+    {
+        return get_portmap_data_handler(req);
+    }
+    else if (word_check(req->uri, "/data/portmapSave.json"))
+    {
+        return save_portmap_data_handler(req);
+    }
+    else if (word_check(req->uri, "/data/kickClient.json"))
+    {
+        return kick_client_data_handler(req);
     }
     else if (strcmp(req->uri, "/data/ClientScanTime.json") == 0)
     {

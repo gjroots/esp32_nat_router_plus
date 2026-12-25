@@ -1,5 +1,3 @@
----
----
 var table = document.getElementsByTagName('table')[0],
 	networkInfo = getE('networksFound'),
 	scanInfo = getE('spinner-container'),
@@ -8,8 +6,9 @@ var table = document.getElementsByTagName('table')[0],
 	ssid = getE("ssid"),
 	password = getE("password"),
 	// autoScan = true,
-	tableHeaderHTML = '<tr><th width="17%">{% t scan.card-1.table.signal %}</th><th width="22%">{% t global.ssid %}</th><th width="15%">{% t scan.card-1.table.security %}</th><th width="8%">{% t scan.card-1.table.channel %}</th></tr>',
+	tableHeaderHTML = '<tr><th width="17%">Signal</th><th width="22%">SSID</th><th width="15%">Security</th><th width="8%">Ch.</th></tr>',
 	selectedApElement = -1,
+	selectedSsid = "",
 	previousCall = new Date().getTime(),
 	url = window.location.href,
 	wifiIndicator, securityState,
@@ -58,7 +57,7 @@ function getStatus(enc, hid) {
 function scan() {
 	if (scanning) return;
 	toggleScan(false);
-	getResponse('{% if jekyll.environment == "development" %}APScanResults.json{% else %}data/APScanResults.json{% endif %}', function (responseText, status) {
+	getResponse('data/APScanResults.json', function (responseText, status) {
 		try {
 			if (responseText == "false") return setTimeout(function () { scanning = false;scan(); }, 1000);
 			res = JSON.parse(responseText);
@@ -68,7 +67,7 @@ function scan() {
 		} catch (err) {
 			log("INVALID   ~ ", responseText, false)
 			console.error(err)
-			notify('{% t scan.messages.E0 %} (E0)');
+			notify('Failed to parse scan results! (E0)');
 			scanning = false;
 			return
 		}
@@ -76,7 +75,7 @@ function scan() {
 		networkInfo.innerHTML = res.aps.length;
 		// if (res.aps.length == 0) scan()
 		apMAC.innerHTML = "";
-		if (res.multiAPs == 1) tableHeaderHTML = '<tr onclick><th width="17%">{% t scan.card-1.table.signal %}</th><th width="22%">{% t global.ssid %}</th><th width="15%">{% t scan.card-1.table.security %}</th><th width="8%">{% t scan.card-1.table.channel %}</th></tr>';
+		if (res.multiAPs == 1) tableHeaderHTML = '<tr onclick><th width="17%">Signal</th><th width="22%">SSID</th><th width="15%">Security</th><th width="8%">Ch.</th></tr>';
 		var tr = '';
 		if (res.aps.length > 0) tr += tableHeaderHTML;
 
@@ -108,12 +107,21 @@ function scan() {
 			tr += '</tr>';
 		}
 		table.innerHTML = tr;
+		var chCounts = {};
+		for (var c = 1; c <= 13; c++) chCounts[c] = 0;
+		for (var k = 0; k < res.aps.length; k++) {
+			var ch = res.aps[k].c;
+			if (ch >= 1 && ch <= 13) chCounts[ch] = (chCounts[ch] || 0) + 1;
+		}
+		var bestCh = 1;
+		[1, 6, 11].forEach(function (ch) { if (chCounts[ch] < chCounts[bestCh]) bestCh = ch; });
+		apMAC.innerText = "Ch1:" + chCounts[1] + "  Ch6:" + chCounts[6] + "  Ch11:" + chCounts[11] + "  |  Best Ch: " + bestCh;
 		checkSize()
 		fadeIn();
 	}, function () {
 		toggleScan(true);
 		fadeIn();
-		notify("{% t scan.messages.E1 %} (E1)")
+		notify("ERROR: Failed to scan for networks! (E1)")
 	});
 }
 
@@ -131,7 +139,8 @@ function getColor(value, lighten) {
 
 function select(num) {
 	el = getE("tr" + num);
-	getE("ssid").innerText = res.aps[num].ss;
+	selectedSsid = res.aps[num].ss;
+	getE("ssid").innerText = selectedSsid;
 	if (selectedApElement != -1) {
 		selectedApElement.classList.remove("selected")
 	}
@@ -143,24 +152,22 @@ function select(num) {
 
 
 function connect() {
-	if (selectedApElement == -1) return alert("{% t scan.strings.B %}");
+	if (selectedApElement == -1) return alert("INFO: No Wi-Fi network selected!");
 	showLoading();
-	var url = '{% if jekyll.environment == "development" %}settingsSave.json{% else %}data/settingsSave.json{% endif %}';
-	url += "?ssid=" + encodeURI(ssid.innerText);
-	url += "&password=" + encodeURI(password.value);
-	getResponse(url, function (responseText) {
+	var payload = { ssid: selectedSsid, password: password.value };
+	getResponse('data/settingsSave.json', function (responseText) {
 		if (responseText == "true") {
 			indicate(true);
 			restart(true);
-			notify("{% t scan.messages.E2 %} (E2)", 2000);
+			notify("Reconnect to Wi-Fi network (E2)", 2000);
 		} else {
 			indicate(false);
-			notify("{% t scan.messages.E3 %} (E3)");
+			notify("Failed to save settings! (E3)");
 		}
 	}, function () {
-		ndicate(false);
-		notify("{% t scan.messages.E4 %} (E4)");
-	}, null, "POST");
+		indicate(false);
+		notify("ERROR: Failed to save settings! (E4)");
+	}, null, "POST", JSON.stringify(payload));
 }
 
 

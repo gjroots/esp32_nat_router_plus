@@ -30,6 +30,7 @@ extern "C"
 #define COMMON_DATA_ID 7
 
 #define POST_OTA_UPDATE_ID 8
+#define LOGIN_PAGE_ID 9
 #define ERR_404_PAGE_ID 404
 
     // Register NVS functions
@@ -40,6 +41,9 @@ extern "C"
     esp_err_t get_main_css_handler(httpd_req_t *req);
     esp_err_t get_dark_css_handler(httpd_req_t *req);
     esp_err_t get_error_404_handler(httpd_req_t *req);
+    esp_err_t get_login_handler(httpd_req_t *req);
+    esp_err_t post_login_handler(httpd_req_t *req);
+    esp_err_t get_logout_handler(httpd_req_t *req);
 
     esp_err_t common_page_response_handler(httpd_req_t *req, int req_id);
     esp_err_t common_js_path_handler(httpd_req_t *req);
@@ -55,6 +59,9 @@ extern "C"
 
     esp_err_t get_scan_data_handler(httpd_req_t *req);
     esp_err_t get_info_data_handler(httpd_req_t *req);
+    esp_err_t get_portmap_data_handler(httpd_req_t *req);
+    esp_err_t save_portmap_data_handler(httpd_req_t *req);
+    esp_err_t kick_client_data_handler(httpd_req_t *req);
 
     // esp_err_t ssids_post_handler(httpd_req_t *req);
     esp_err_t post_ota_update_handler(httpd_req_t *req);

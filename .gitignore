@@ -7,6 +7,11 @@ build/*
 .vscode/*
 !sdkconfig.*
 !sdkconfig.defaults
+sdkconfig*.old
+managed_components/
 components/web_server/www/output/html/
 release/
 pytest/
+__pycache__/
+*.py[cod]
+compile_commands.json

@@ -79,45 +79,43 @@ They are several settings are provided to manage router insections :
 
 6. Advanced settings
 
-#### Custmization :
+### Settings & Web UI Features
 
-- Enable dark mode:  This setting is used to switch the UI interface between light and dark mode
+#### Customization
+- **Enable dark mode:** Switch UI between light and dark theme.
+- **Enable LED indicator:** Enable or disable the onboard status LED.
+- **Enable web server:** Enable or disable the HTTP config server.
+- **Enable MAC filter:** Enforce the Allow/Deny MAC filter list on the SoftAP.
 
-- Enable LED indicator: Enables or disables the onboard LED
+#### AP Settings
+- **SSID / Password:** Configure SoftAP name and WPA2-PSK password (leave password `< 8` chars for open AP).
+- **Hide AP SSID:** Stop broadcasting the SoftAP SSID in beacons (`ap_hidden`).
 
-- Enable web server: Enables the web interface to access settings and other features.
-- Enable MAC filter: Enables the MAC filter features.
-#### AP Sertings :
-The AP settings refer to the configuration of the access point.
-- SSID:
-- Password:
+#### STA Settings
+- **SSID / Password:** Configure upstream router credentials (also supports connecting to hidden upstream SSIDs by entering them manually).
+- **Enterprise Username / Identity:** Optional WPA2-Enterprise credentials (leave blank for standard WPA/WPA2/WPA3).
 
-#### STA settings :
-The STA settings refer to devices that connect to the wireless network. 
-- SSID:
-- Password
+#### Static IP Settings
+- **Static IP / Subnet Mask / Gateway:** Optional static STA IPv4 configuration (leave empty to use DHCP).
 
-#### Static IP Settings:
-Static IP Settings refer to the configuration of a fixed IP address for your device on a network. 
-- Static IP Address: (ex:192.168.1.200)
-- Net Mask : (ex: 255.255.255.0)
-- GateWay Address: (ex: 192.168.1.1)
+#### Admin Settings
+- **Username / Password:** Credentials for `/login` cookie-session authentication.
+- **Login failed attempts / Lock-out period (minutes):** Brute-force protection settings for `/login`.
 
+#### Advance Settings
+- **AP IP:** Custom IPv4 address for the SoftAP interface (default `192.168.4.1`).
+- **Enable custom DNS / DNS IP:** Override the DNS IP handed out to SoftAP clients via DHCP (falls back to `1.1.1.1` when empty).
+- **Random MAC address / MAC address:** Randomize AP MAC or specify a custom AP MAC.
+- **Hostname:** Device hostname sent to the upstream router's DHCP server and SoftAP (`esp_netif_set_hostname`).
+- **Watchdog (s, 0=off):** Automatically reboots if the STA stays disconnected for the configured duration (`0` disables auto-reboot).
 
-#### Admin Settings :
+#### Info Page Features
+- **Connected Users:** View active SoftAP clients (IP + MAC), add them to the MAC Filter, or **Kick** (deauth) a client immediately.
+- **Port Forwarding:** Add/remove TCP or UDP NAPT port forwarding rules persistently in NVS (`Ext Port -> Internal IP:Int Port`).
+- **OTA Update:** Upload a new single application `.bin` (`esp32nat_Router+_vX.X.X.bin`).
 
-- User name: This is the username that is required to log in to the web interface of the router. 
-- Password: This is the password that is required to log in to the web interface of the router. 
-- Login failed attempts: This setting determines how many failed login attempts are allowed before a user is locked out of the web interface. 
-- Lock-out period (minutes): This setting determines how long a user is locked out of the web interface after exceeding the maximum number of failed login attempts.
-
-By configuring these settings, you can enhance the security of your ESP32 NAT Router and ensure that only authorized users have access to the web interface.
-
-#### Advanced settings :
-
-- Ap IP:  You can customize the IP address of the access point to acces Web interface. 
-- Custom DNS: The advanced settings feature also allows you to add custom DNS serveto the configuration. By doing so, you can prioritize specific DNS servers or configure alternative DNS servers based on your needs.
-- Random MAC Address: To configure a random MAC address for the access point. This feature enhances security and privacy by preventing the access point's MAC address from being tracked or identified by unauthorized parties. 
+#### Setup Captive Portal
+When no upstream `ssid` is configured yet, connecting to the SoftAP starts a lightweight setup DNS responder redirecting captive-portal checks straight to `/login` for first-time setup. Once an uplink SSID is saved, the captive portal stays off during normal routing.
 
 ### Command Line Interface
 
@@ -198,36 +196,42 @@ nvs_erase_namespace  <namespace>
   Erases specified namespace
    <namespace>  namespace to be erased
 
-set_sta  <ssid> <passwd>
+set_sta <ssid> <passwd> [-u <ent_username>] [-a <ent_identity>]
   Set SSID and password of the STA interface
-        <ssid>  SSID
-      <passwd>  Password
-  --, -u, ----username=<ent_username>  Enterprise username
-  --, -a, ----anan=<ent_identity>  Enterprise identity
 
-set_sta_static  <ip> <subnet> <gw>
+set_sta_static <ip> <subnet> <gw>
   Set Static IP for the STA interface
-          <ip>  IP
-      <subnet>  Subnet Mask
-          <gw>  Gateway Address
 
-set_ap  <ssid> <passwd>
+set_ap <ssid> <passwd>
   Set SSID and password of the SoftAP
-        <ssid>  SSID of AP
-      <passwd>  Password of AP
 
-set_ap_ip  <ip>
+set_ap_hidden <0|1>
+  Hide or unhide SoftAP SSID broadcast
+
+set_ap_ip <ip>
   Set IP for the AP interface
-          <ip>  IP
 
-portmap  [add|del] [TCP|UDP] <ext_portno> <int_ip> <int_portno>
-  Add or delete a portmapping to the router
-     [add|del]  add or delete portmapping
-     [TCP|UDP]  TCP or UDP port
-  <ext_portno>  external port number
-      <int_ip>  internal IP
-  <int_portno>  internal port number
+set_ap_dns <ip>
+  Set custom AP DNS IP ("" to disable)
 
-show 
-  Get status and config of the router
+set_sta_mac <mac> / set_ap_mac <mac>
+  Set custom STA or AP MAC xx:xx:xx:xx:xx:xx ("" to clear)
+
+set_hostname <name>
+  Set device hostname ("" to clear)
+
+set_watchdog <seconds>
+  Set STA reconnect watchdog timeout in seconds (0=off)
+
+kick <mac>
+  Disconnect a connected AP client by MAC
+
+portmap [add|del] [TCP|UDP] <ext_portno> <int_ip> <int_portno>
+  Add or delete a portmapping on the router
+
+show / status
+  Print current router configuration, IP, connected stations, and portmaps
+
+reset
+  Erase saved router settings and restart
 ```

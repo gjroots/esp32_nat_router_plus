@@ -26,6 +26,9 @@ var ssid = getE('ssid'),
 	blockingTimeMin = getE('blockingTimeMin'),
 	hostnameInput = getE('hostname'),
 	watchdogSecInput = getE('watchdogSec'),
+	rebootHoursInput = getE('rebootHours'),
+	txPowerSelect = getE('txPower'),
+	apBandwidthSelect = getE('apBandwidth'),
 	res = '',
 	checkboxChanges,
 	inputChanges;
@@ -79,6 +82,9 @@ function getData() {
 		blockingTimeMin.value = res.blockingTimeMin
 		hostnameInput.value = res.hostname || '';
 		watchdogSecInput.value = (typeof res.watchdogSec !== 'undefined') ? res.watchdogSec : 0;
+		rebootHoursInput.value = (typeof res.rebootHours !== 'undefined') ? res.rebootHours : 0;
+		txPowerSelect.value = String(res.txPower || 80);
+		apBandwidthSelect.value = String(res.apBandwidth || 20);
 		switchMAC();
 		dns_Ip();
 		// nextDNS();
@@ -111,6 +117,9 @@ function saveSettings() {
 		blockingTimeMin: parseInt(blockingTimeMin.value, 10) || 1,
 		hostname: hostnameInput.value,
 		watchdogSec: parseInt(watchdogSecInput.value, 10) || 0,
+		rebootHours: parseInt(rebootHoursInput.value, 10) || 0,
+		txPower: parseInt(txPowerSelect.value, 10) || 80,
+		apBandwidth: parseInt(apBandwidthSelect.value, 10) || 20,
 		ledEnable: ledEnable.checked,
 		randMacAp: randMacAp.checked,
 		CustomDns: CustomDns.checked,

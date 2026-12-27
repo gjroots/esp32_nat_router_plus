@@ -1,4 +1,4 @@
-var version="2.0.0",
+var version="2.1.0",
 	sL = getE('spinner-container'),
 	notification = getE("notification"),
 	themeColor = getComputedStyle(document.body),
@@ -207,7 +207,7 @@ link.href = 'data:image/png;base64,iVBORw0KGgoAAAANSUhEUgAAABAAAAAQCAMAAAAoLQ9TA
 document.getElementsByTagName('head')[0].appendChild(link);
 
 /* Dynamically add footer */
-document.getElementsByTagName("footer")[0].innerHTML = "<div class=footer><ul><li><b>ESP32-NAT Router + </b> &copy; 2023</a><li><a href=https://github.com/gjroots/esp32_nat_router_plus target=blank_>GitHub</a> </ul></div><a href=https://github.com/gjroots/ target=blank_ class=sub-section-attribution>Designed by Jaya Satish - @gjroots</a>";
+document.getElementsByTagName("footer")[0].innerHTML = "<div class=footer><ul><li><b>ESP32-NAT Router + </b> &copy; 2023</li><li><a href=https://github.com/gjroots/esp32_nat_router_plus target=blank_>GitHub</a></li></ul></div><a href=https://github.com/gjroots/ target=blank_ class=sub-section-attribution>Designed by Jaya Satish - @gjroots</a>";
 
 /* Dynamically add spinner */
 getE("spinner-container").innerHTML = "<svg class=spinner viewBox='0 0 66 66'><circle class=path cx=33 cy=33 fill=none r=30 stroke-linecap=round stroke-width=6></circle></svg> <svg class=success-svg viewBox='0 0 1000 1000'><path d=M908.3,132.5L336.7,704.2l-245-245L10,540.8l326.7,326.7l81.7-81.7L990,214.2L908.3,132.5z /></svg> <svg class=failed-svg viewBox='0 0 19 19'><line stroke-width=2 x1=1 x2=18 y1=1 y2=18></line><line stroke-width=2 x1=18 x2=1 y1=1 y2=18></line></svg>"

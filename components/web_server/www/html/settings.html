@@ -64,18 +64,18 @@
 			</div>
 
 			<div class="card-container">
-				<div class="settingsHeader">Admin Settings</div>
+				<div class="settingsHeader">Admin Settings <br>(<i>Leave both blank to disable login prompt</i>)</div>
 				<div class="card-small smaller">
 					<div class="row">
 						<div class="col-12">
 							<div class="input-container">
-								<input placeholder=" " id="adminUsername" type="text" required="" minlength="1" maxlength="32" autocorrect="off" autocapitalize="none" spellcheck="false">
+								<input placeholder=" " id="adminUsername" type="text" required="" minlength="0" maxlength="32" autocorrect="off" autocapitalize="none" spellcheck="false">
 								<label for="adminUsername">Username</label>
 							</div>
 						</div>
 						<div class="col-12">
 							<div class="input-container">
-								<input placeholder=" " id="adminPassword" type="text" required="" minlength="8" maxlength="32" autocorrect="off" autocapitalize="none" spellcheck="false">
+								<input placeholder=" " id="adminPassword" type="text" required="" minlength="0" maxlength="32" autocorrect="off" autocapitalize="none" spellcheck="false">
 								<label for="adminPassword">Password</label>
 							</div>
 						</div>
@@ -224,6 +224,28 @@
 								<input placeholder=" " id="watchdogSec" type="number" required="" min="0" max="86400">
 								<label for="watchdogSec">Watchdog (s, 0=off)</label>
 							</div>
+						</div>
+						<div class="col-6">
+							<div class="input-container">
+								<input placeholder=" " id="rebootHours" type="number" required="" min="0" max="720">
+								<label for="rebootHours">Auto reboot (h, 0=off)</label>
+							</div>
+						</div>
+						<div class="col-6">
+							<label for="txPower" style="display:block;font-size:.8rem;opacity:.75;margin-top:4px;">Wi-Fi TX Power</label>
+							<select id="txPower" style="margin:0 0 10px 0;">
+								<option value="80">High (20 dBm)</option>
+								<option value="60">Medium (15 dBm)</option>
+								<option value="40">Low (10 dBm)</option>
+								<option value="20">Min (5 dBm)</option>
+							</select>
+						</div>
+						<div class="col-6">
+							<label for="apBandwidth" style="display:block;font-size:.8rem;opacity:.75;margin-top:4px;">AP Bandwidth</label>
+							<select id="apBandwidth" style="margin:0 0 10px 0;">
+								<option value="20">20 MHz (Reliable)</option>
+								<option value="40">40 MHz (Max Speed)</option>
+							</select>
 						</div>
 					</div>
 				</div>

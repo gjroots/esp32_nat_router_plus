@@ -99,7 +99,7 @@ They are several settings are provided to manage router insections :
 - **Static IP / Subnet Mask / Gateway:** Optional static STA IPv4 configuration (leave empty to use DHCP).
 
 #### Admin Settings
-- **Username / Password:** Credentials for `/login` cookie-session authentication.
+- **Username / Password:** Credentials for `/login` cookie-session authentication (leave both blank to disable the login prompt).
 - **Login failed attempts / Lock-out period (minutes):** Brute-force protection settings for `/login`.
 
 #### Advance Settings
@@ -107,7 +107,9 @@ They are several settings are provided to manage router insections :
 - **Enable custom DNS / DNS IP:** Override the DNS IP handed out to SoftAP clients via DHCP (falls back to `1.1.1.1` when empty).
 - **Random MAC address / MAC address:** Randomize AP MAC or specify a custom AP MAC.
 - **Hostname:** Device hostname sent to the upstream router's DHCP server and SoftAP (`esp_netif_set_hostname`).
-- **Watchdog (s, 0=off):** Automatically reboots if the STA stays disconnected for the configured duration (`0` disables auto-reboot).
+- **Watchdog (s, 0=off):** Automatically reboots if the STA stays disconnected for the configured duration (`0` disables STA disconnect reboot; SoftAP/low-heap liveness checks still self-heal).
+- **Auto reboot (h, 0=off):** Scheduled reboot after N hours of uptime (`0` disables, max `720`).
+- **Wi-Fi TX Power / AP Bandwidth:** Adjust max RF TX power (`5`–`20 dBm`) and SoftAP channel width (`20 MHz` reliable vs `40 MHz` max throughput).
 
 #### Info Page Features
 - **Connected Users:** View active SoftAP clients (IP + MAC), add them to the MAC Filter, or **Kick** (deauth) a client immediately.

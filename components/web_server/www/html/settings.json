@@ -23,6 +23,9 @@
 	"authPassword":	"123456789",
 	"hostname":	"",
 	"watchdogSec":	0,
+	"rebootHours":	0,
+	"txPower":	80,
+	"apBandwidth":	20,
 	"maxLoginAttempts":	5,
 	"blockingTimeMin":	1
 }

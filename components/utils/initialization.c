@@ -26,6 +26,10 @@ char *ssid, *ent_username, *ent_identity,
     *authPass, *macAp, *dnsIP = "", *hostname, *sta_mac, *ap_mac;
 
 int watchdog_sec = 0;
+int reboot_hours = 0;
+int tx_power = 80;
+int ap_bandwidth = 20;
+int led_gpio = -1;
 
 char currentMAC[18];
 
@@ -64,6 +68,10 @@ esp_err_t parms_init()
     get_config_param_int("mac_Filter", &isMacFilterEnable);
     get_config_param_int("Is_allow_list", &isAllowList);
     get_config_param_int("watchdog_sec", &watchdog_sec);
+    get_config_param_int("reboot_hours", &reboot_hours);
+    get_config_param_int("tx_power", &tx_power);
+    get_config_param_int("ap_bw", &ap_bandwidth);
+    get_config_param_int("led_gpio", &led_gpio);
     get_config_param_int("ap_hidden", &apHidden);
 
     ap_ssid = (ap_ssid != NULL) ? ap_ssid : DEFAULT_SSID;
@@ -86,6 +94,10 @@ esp_err_t parms_init()
     sta_mac = (sta_mac != NULL) ? sta_mac : "";
     ap_mac = (ap_mac != NULL) ? ap_mac : "";
     watchdog_sec = (watchdog_sec < 0) ? 0 : watchdog_sec;
+    reboot_hours = (reboot_hours < 0) ? 0 : (reboot_hours > 720 ? 720 : reboot_hours);
+    tx_power = (tx_power < 8 || tx_power > 84) ? 80 : tx_power;
+    ap_bandwidth = (ap_bandwidth == 40) ? 40 : 20;
+    led_gpio = (led_gpio < -1 || led_gpio > 48) ? -1 : led_gpio;
     max_login_attempts = (max_login_attempts <= 0) ? MAX_LOGIN_ATTEMPTS : max_login_attempts;
     lock_out_time_minutes = (lock_out_time_minutes <= 0) ? LOCK_OUT_TIME_MINUTES : lock_out_time_minutes;
 

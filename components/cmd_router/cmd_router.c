@@ -41,6 +41,10 @@ static void register_set_ap_hidden(void);
 static void register_set_ap_ip(void);
 static void register_set_hostname(void);
 static void register_set_watchdog(void);
+static void register_set_reboot_hours(void);
+static void register_set_tx_power(void);
+static void register_set_ap_bw(void);
+static void register_set_led_gpio(void);
 static void register_set_mac_cmds(void);
 static void register_set_ap_dns(void);
 static void register_kick(void);
@@ -67,6 +71,21 @@ static esp_err_t save_nvs_kv_pairs(const char *const keys[], const char *const v
 static esp_err_t save_nvs_str_val(const char *key, const char *val)
 {
     return save_nvs_kv_pairs(&key, &val, 1);
+}
+
+static esp_err_t save_nvs_i32_val(const char *key, int32_t val)
+{
+    nvs_handle_t nvs;
+    esp_err_t err = nvs_open(PARAM_NAMESPACE, NVS_READWRITE, &nvs);
+    if (err != ESP_OK) {
+        return err;
+    }
+    err = nvs_set_i32(nvs, key, val);
+    if (err == ESP_OK) {
+        err = nvs_commit(nvs);
+    }
+    nvs_close(nvs);
+    return err;
 }
 
 esp_err_t kick_client_by_mac(const char *mac_str)
@@ -218,6 +237,10 @@ void register_router(void)
     register_set_ap_ip();
     register_set_hostname();
     register_set_watchdog();
+    register_set_reboot_hours();
+    register_set_tx_power();
+    register_set_ap_bw();
+    register_set_led_gpio();
     register_set_mac_cmds();
     register_set_ap_dns();
     register_kick();
@@ -549,6 +572,133 @@ static void register_set_watchdog(void)
 }
 
 static struct {
+    struct arg_int *val;
+    struct arg_end *end;
+} set_int_arg;
+
+static int set_reboot_hours_cmd(int argc, char **argv)
+{
+    if (arg_parse(argc, argv, (void **) &set_int_arg) != 0) {
+        arg_print_errors(stderr, set_int_arg.end, argv[0]);
+        return 1;
+    }
+    int hrs = set_int_arg.val->ival[0];
+    if (hrs < 0 || hrs > 720) {
+        printf("Reboot hours must be 0..720\n");
+        return 1;
+    }
+    esp_err_t err = save_nvs_i32_val("reboot_hours", hrs);
+    if (err == ESP_OK) {
+        ESP_LOGI(TAG, "Scheduled reboot set to %d h (0 = off).", hrs);
+    }
+    return err;
+}
+
+static void register_set_reboot_hours(void)
+{
+    set_int_arg.val = arg_int1(NULL, NULL, "<value>", "Value");
+    set_int_arg.end = arg_end(1);
+    const esp_console_cmd_t cmd = {
+        .command = "set_reboot_hours",
+        .help = "Scheduled reboot interval in hours (0=off, max 720)",
+        .hint = NULL,
+        .func = &set_reboot_hours_cmd,
+        .argtable = &set_int_arg
+    };
+    ESP_ERROR_CHECK(esp_console_cmd_register(&cmd));
+}
+
+static int set_tx_power_cmd(int argc, char **argv)
+{
+    if (arg_parse(argc, argv, (void **) &set_int_arg) != 0) {
+        arg_print_errors(stderr, set_int_arg.end, argv[0]);
+        return 1;
+    }
+    int pwr = set_int_arg.val->ival[0];
+    if (pwr < 8 || pwr > 84) {
+        printf("TX power must be 8..84 (0.25 dBm units)\n");
+        return 1;
+    }
+    esp_err_t err = save_nvs_i32_val("tx_power", pwr);
+    if (err == ESP_OK) {
+        ESP_LOGI(TAG, "TX power set to %d (restart to apply).", pwr);
+    }
+    return err;
+}
+
+static void register_set_tx_power(void)
+{
+    const esp_console_cmd_t cmd = {
+        .command = "set_tx_power",
+        .help = "Set Wi-Fi max TX power (8..84 in 0.25 dBm units)",
+        .hint = NULL,
+        .func = &set_tx_power_cmd,
+        .argtable = &set_int_arg
+    };
+    ESP_ERROR_CHECK(esp_console_cmd_register(&cmd));
+}
+
+static int set_ap_bw_cmd(int argc, char **argv)
+{
+    if (arg_parse(argc, argv, (void **) &set_int_arg) != 0) {
+        arg_print_errors(stderr, set_int_arg.end, argv[0]);
+        return 1;
+    }
+    int bw = set_int_arg.val->ival[0];
+    if (bw != 20 && bw != 40) {
+        printf("AP bandwidth must be 20 or 40 MHz\n");
+        return 1;
+    }
+    esp_err_t err = save_nvs_i32_val("ap_bw", bw);
+    if (err == ESP_OK) {
+        ESP_LOGI(TAG, "AP bandwidth set to %d MHz (restart to apply).", bw);
+    }
+    return err;
+}
+
+static void register_set_ap_bw(void)
+{
+    const esp_console_cmd_t cmd = {
+        .command = "set_ap_bw",
+        .help = "Set SoftAP channel bandwidth (20 or 40 MHz)",
+        .hint = NULL,
+        .func = &set_ap_bw_cmd,
+        .argtable = &set_int_arg
+    };
+    ESP_ERROR_CHECK(esp_console_cmd_register(&cmd));
+}
+
+static int set_led_gpio_cmd(int argc, char **argv)
+{
+    if (arg_parse(argc, argv, (void **) &set_int_arg) != 0) {
+        arg_print_errors(stderr, set_int_arg.end, argv[0]);
+        return 1;
+    }
+    int gpio = set_int_arg.val->ival[0];
+    if (gpio < -1 || gpio > 48) {
+        printf("LED GPIO must be -1 (board default) or 0..48\n");
+        return 1;
+    }
+    esp_err_t err = save_nvs_i32_val("led_gpio", gpio);
+    if (err == ESP_OK) {
+        ESP_LOGI(TAG, "LED GPIO set to %d (restart to apply).", gpio);
+    }
+    return err;
+}
+
+static void register_set_led_gpio(void)
+{
+    const esp_console_cmd_t cmd = {
+        .command = "set_led_gpio",
+        .help = "Set status LED GPIO (-1=board default, 0..48)",
+        .hint = NULL,
+        .func = &set_led_gpio_cmd,
+        .argtable = &set_int_arg
+    };
+    ESP_ERROR_CHECK(esp_console_cmd_register(&cmd));
+}
+
+static struct {
     struct arg_str *mac;
     struct arg_end *end;
 } set_mac_arg;
@@ -740,6 +890,10 @@ static int show(int argc, char **argv)
     char* ap_m = NULL;
     int wdg = 0;
     int ap_hid = 0;
+    int reb_h = 0;
+    int pwr = 80;
+    int bw = 20;
+    int led = -1;
 
     get_config_param_str("ssid", &ssid);
     get_config_param_str("ent_username", &ent_username);
@@ -754,6 +908,10 @@ static int show(int argc, char **argv)
     get_config_param_str("sta_mac", &sta_m);
     get_config_param_str("ap_mac", &ap_m);
     get_config_param_int("watchdog_sec", &wdg);
+    get_config_param_int("reboot_hours", &reb_h);
+    get_config_param_int("tx_power", &pwr);
+    get_config_param_int("ap_bw", &bw);
+    get_config_param_int("led_gpio", &led);
     get_config_param_int("ap_hidden", &ap_hid);
 
     printf("STA SSID: %s Password: %s Enterprise: %s %s\n",
@@ -764,9 +922,9 @@ static int show(int argc, char **argv)
     );
     printf("AP SSID: %s Password: %s Hidden: %s\n", ap_ssid != NULL ? ap_ssid : "<undef>",
         ap_passwd != NULL ? ap_passwd : "<undef>", ap_hid ? "yes" : "no");
-    printf("Hostname: %s | Watchdog: %ds | STA MAC: %s | AP MAC: %s\n",
+    printf("Hostname: %s | Watchdog: %ds | Reboot: %dh | TX Power: %d | AP BW: %dMHz | LED GPIO: %d | STA MAC: %s | AP MAC: %s\n",
         (host != NULL && strlen(host) > 0) ? host : "<default>",
-        wdg,
+        wdg, reb_h, pwr, (bw == 40 ? 40 : 20), led,
         (sta_m != NULL && strlen(sta_m) > 0) ? sta_m : "<default>",
         (ap_m != NULL && strlen(ap_m) > 0) ? ap_m : "<default>");
     ip4_addr_t addr;

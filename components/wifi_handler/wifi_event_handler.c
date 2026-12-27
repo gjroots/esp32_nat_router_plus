@@ -33,8 +33,11 @@ static const char *TAG = "wifi_event_handler";
 EventGroupHandle_t wifi_event_group;
 int WIFI_CONNECTED_BIT = BIT0;
 
-#define WIFI_RETRY_COUNT 3
-#define WIFI_RETRY_DELAY_MAX 8000
+static const uint32_t WIFI_RETRY_BACKOFF_MS[] = {1000, 2000, 4000, 8000, 16000, 30000};
+#define WIFI_RETRY_BACKOFF_LEN (sizeof(WIFI_RETRY_BACKOFF_MS) / sizeof(WIFI_RETRY_BACKOFF_MS[0]))
+#define LIVENESS_TICK_MS 10000
+#define LIVENESS_FAIL_THRESHOLD 6
+#define LIVENESS_HEAP_FLOOR_BYTES 16384
 static int wifi_retry_count = 0;
 static TimerHandle_t retry_timer = NULL;
 
@@ -82,18 +85,14 @@ void wifi_retry_handler(void)
     {
         return;
     }
-    uint32_t delay_ms = 1500;
-    if (wifi_retry_count >= WIFI_RETRY_COUNT)
+    int idx = wifi_retry_count;
+    if (idx >= (int)WIFI_RETRY_BACKOFF_LEN)
     {
-        ESP_LOGW(TAG, "Maximum number of WiFi connection retries reached (%d); backing off %d ms", WIFI_RETRY_COUNT, WIFI_RETRY_DELAY_MAX);
-        wifi_retry_count = 0;
-        delay_ms = WIFI_RETRY_DELAY_MAX;
+        idx = (int)WIFI_RETRY_BACKOFF_LEN - 1;
     }
-    else
-    {
-        wifi_retry_count++;
-        ESP_LOGI(TAG, "Scheduling WiFi retry (%d/%d) in %lu ms", wifi_retry_count, WIFI_RETRY_COUNT, (unsigned long)delay_ms);
-    }
+    uint32_t delay_ms = WIFI_RETRY_BACKOFF_MS[idx];
+    wifi_retry_count++;
+    ESP_LOGI(TAG, "Scheduling WiFi retry #%d in %lu ms", wifi_retry_count, (unsigned long)delay_ms);
     schedule_wifi_retry(delay_ms);
 }
 static void wifi_disconnect_handler(const uint8_t reason)
@@ -227,10 +226,42 @@ void wifi_events_register_init(void)
 static void wifi_watchdog_task(void *arg)
 {
     int down_sec = 0;
+    int liveness_fails = 0;
     while (1)
     {
-        vTaskDelay(pdMS_TO_TICKS(5000));
-        if (watchdog_sec <= 0 || strlen(ssid) == 0)
+        vTaskDelay(pdMS_TO_TICKS(LIVENESS_TICK_MS));
+
+        if (reboot_hours > 0 && system_uptime_s() >= (float)reboot_hours * 3600.0f)
+        {
+            ESP_LOGW(TAG, "Scheduled reboot after %d h uptime; restarting", reboot_hours);
+            vTaskDelay(pdMS_TO_TICKS(200));
+            esp_restart();
+        }
+
+        bool healthy = true;
+        if (wifiAP != NULL && !esp_netif_is_netif_up(wifiAP))
+        {
+            ESP_LOGE(TAG, "SoftAP netif down");
+            healthy = false;
+        }
+        size_t free_heap = esp_get_free_heap_size();
+        if (free_heap < LIVENESS_HEAP_FLOOR_BYTES)
+        {
+            ESP_LOGE(TAG, "Free heap %u below %u B", (unsigned)free_heap, LIVENESS_HEAP_FLOOR_BYTES);
+            healthy = false;
+        }
+        if (healthy)
+        {
+            liveness_fails = 0;
+        }
+        else if (++liveness_fails >= LIVENESS_FAIL_THRESHOLD)
+        {
+            ESP_LOGE(TAG, "Liveness threshold reached (%d/%d); restarting", liveness_fails, LIVENESS_FAIL_THRESHOLD);
+            vTaskDelay(pdMS_TO_TICKS(200));
+            esp_restart();
+        }
+
+        if (watchdog_sec <= 0 || ssid == NULL || strlen(ssid) == 0)
         {
             down_sec = 0;
             continue;
@@ -241,10 +272,11 @@ static void wifi_watchdog_task(void *arg)
         }
         else
         {
-            down_sec += 5;
+            down_sec += (LIVENESS_TICK_MS / 1000);
             if (down_sec >= watchdog_sec)
             {
                 ESP_LOGW(TAG, "STA disconnected for %d s (watchdog %d s); restarting", down_sec, watchdog_sec);
+                vTaskDelay(pdMS_TO_TICKS(200));
                 esp_restart();
             }
         }
@@ -253,8 +285,5 @@ static void wifi_watchdog_task(void *arg)
 
 void start_wifi_watchdog(void)
 {
-    if (watchdog_sec > 0 && strlen(ssid) > 0)
-    {
-        xTaskCreate(wifi_watchdog_task, "wifi_wdg", configMINIMAL_STACK_SIZE * 2, NULL, 1, NULL);
-    }
+    xTaskCreate(wifi_watchdog_task, "wifi_wdg", 3072, NULL, 1, NULL);
 }

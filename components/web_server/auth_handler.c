@@ -68,8 +68,19 @@ static bool ct_equal(const char *a, const char *b, size_t len)
     return diff == 0;
 }
 
+static bool is_auth_disabled(void)
+{
+    return (auth_info.username != NULL && auth_info.username[0] == '\0' &&
+            auth_info.password != NULL && auth_info.password[0] == '\0');
+}
+
 bool is_authenticated_request(httpd_req_t *req)
 {
+    if (is_auth_disabled())
+    {
+        return true;
+    }
+
     if (!session_active || strlen(session_token) != SESSION_TOKEN_LEN)
     {
         return false;

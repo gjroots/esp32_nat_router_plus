@@ -217,6 +217,12 @@ esp_err_t save_settings_data_handler(httpd_req_t *req)
     save_int_param(handle, root, "maxLoginAttempts", "max_attempts", &max_login_attempts, &valid_query);
     save_int_param(handle, root, "blockingTimeMin", "lockout_min", &lock_out_time_minutes, &valid_query);
     save_int_param(handle, root, "watchdogSec", "watchdog_sec", &watchdog_sec, &valid_query);
+    save_int_param(handle, root, "rebootHours", "reboot_hours", &reboot_hours, &valid_query);
+    save_int_param(handle, root, "txPower", "tx_power", &tx_power, &valid_query);
+    save_int_param(handle, root, "apBandwidth", "ap_bw", &ap_bandwidth, &valid_query);
+    reboot_hours = (reboot_hours < 0) ? 0 : (reboot_hours > 720 ? 720 : reboot_hours);
+    tx_power = (tx_power < 8 || tx_power > 84) ? 80 : tx_power;
+    ap_bandwidth = (ap_bandwidth == 40) ? 40 : 20;
 
     save_bool_param(handle, root, "randMacAp", "randomize_mac", &IsRandomizeMacEnable, &valid_query);
     save_bool_param(handle, root, "CustomDns", "custom_dns", &IsCustomDnsEnable, &valid_query);

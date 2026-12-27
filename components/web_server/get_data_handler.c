@@ -58,6 +58,9 @@ esp_err_t get_settings_data_handler(httpd_req_t *req)
     cJSON_AddStringToObject(root, "authPassword", authPass);
     cJSON_AddStringToObject(root, "hostname", hostname);
     cJSON_AddNumberToObject(root, "watchdogSec", watchdog_sec);
+    cJSON_AddNumberToObject(root, "rebootHours", reboot_hours);
+    cJSON_AddNumberToObject(root, "txPower", tx_power);
+    cJSON_AddNumberToObject(root, "apBandwidth", ap_bandwidth);
     cJSON_AddNumberToObject(root, "maxLoginAttempts", max_login_attempts);
     cJSON_AddNumberToObject(root, "blockingTimeMin", lock_out_time_minutes);
     char *my_json_string = cJSON_Print(root);

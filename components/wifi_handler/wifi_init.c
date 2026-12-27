@@ -164,6 +164,14 @@ void wifi_init()
     }
 
     ESP_ERROR_CHECK(esp_wifi_start());
+    if (esp_wifi_set_max_tx_power((int8_t)tx_power) != ESP_OK)
+    {
+        ESP_LOGW(TAG, "Failed to set TX power (%d)", tx_power);
+    }
+    if (esp_wifi_set_bandwidth(WIFI_IF_AP, (ap_bandwidth == 40) ? WIFI_BW40 : WIFI_BW20) != ESP_OK)
+    {
+        ESP_LOGW(TAG, "Failed to set AP bandwidth (%d MHz)", ap_bandwidth);
+    }
     start_wifi_watchdog();
 
     if (strlen(ssid) > 0) {

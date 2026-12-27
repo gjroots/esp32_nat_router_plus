@@ -31,7 +31,7 @@ extern "C"
     extern char *customDNSip, *authUsername,
         *authPass, *macAp, *dnsIP, *cache, *hostname, *sta_mac, *ap_mac;
     extern char currentMAC[18];
-    extern int max_login_attempts, lock_out_time_minutes, watchdog_sec;
+    extern int max_login_attempts, lock_out_time_minutes, watchdog_sec, reboot_hours, tx_power, ap_bandwidth, led_gpio;
     esp_err_t parms_init();
 
     typedef struct
